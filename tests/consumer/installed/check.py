@@ -704,7 +704,7 @@ def main() -> int:
         report.sdk_version = version("obey-sdk")
         execute(args, report)
         report.success = True
-    except (CheckFailed, ObeyError, OSError, subprocess.SubprocessError, ValueError) as exc:
+    except Exception as exc:
         report.error = f"{type(exc).__name__}: {exc}"
     finally:
         (evidence / "sdk-report.json").write_text(json.dumps(plain(report), indent=2) + "\n")

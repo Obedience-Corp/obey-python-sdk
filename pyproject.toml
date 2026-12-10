@@ -44,7 +44,7 @@ ignore = ["PLR2004", "PLR0911", "PLR0912", "PLR0913", "PLR0915"]
 strict = true
 python_version = "3.11"
 files = ["src", "tests", "scripts"]
-mypy_path = ["src", "scripts", "tests/process"]
+mypy_path = ["src", "scripts", "tests/process", "tests/consumer/installed"]
 explicit_package_bases = true
 
 [tool.pytest.ini_options]
