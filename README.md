@@ -245,8 +245,10 @@ code is catchable without an SDK release:
 - **Nothing is retried or approved for you.** Run, create, send, approve,
   cancel and stop are never retried automatically. There is no auto-approval,
   and one-shot runs never answer approvals.
-- **Recovery is a state.** `turn.wait()` returns `TURN_RECOVERY_REQUIRED` as a
-  state. It does not resolve or replay the turn.
+- **Recovery is reported, not resolved.** For a turn in
+  `TURN_RECOVERY_REQUIRED`, `turn.wait()` raises `ObeyError` with code
+  `recovery_required`, and `turn.state()` reports the state. Neither resolves
+  or replays the turn.
 - **One consumer per stream.** Iterating a stream from two threads or tasks
   raises `stream_misuse`.
 - **Cancellation is explicit.** `turn.cancel()` cancels one turn;

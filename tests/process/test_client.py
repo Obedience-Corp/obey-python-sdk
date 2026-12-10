@@ -657,3 +657,18 @@ def test_interpreter_exit_without_close(sync_fake: Fake, kind: str, warnings_fil
         time.sleep(0.05)
     else:
         pytest.fail("child outlived the interpreter")
+
+
+def test_out_of_range_latency_fails_the_run_and_ends_the_child(fake: Fake) -> None:
+    client = fake.client(env={"SDK_MODE": "huge-latency"}, limits=FAST)
+    client.capabilities()
+    started = time.monotonic()
+    with pytest.raises(ObeyError) as caught:
+        client.run_prompt("hi", timeout=10, **ROUTE)
+    assert time.monotonic() - started < FAST.shutdown_grace + 1
+    error = caught.value
+    assert error.code == "protocol_error"
+    assert error.partial is not None
+    assert error.partial.session.session_id != ""
+    assert error.raw_record is not None
+    assert b"latency_ms" in error.raw_record

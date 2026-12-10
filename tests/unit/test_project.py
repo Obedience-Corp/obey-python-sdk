@@ -8,7 +8,7 @@ import pytest
 from obey import EventKind, TurnStatus
 from obey._core.envelope import Envelope
 from obey._core.errors import CoreError
-from obey._core.project import project_record, timer_fired_projection
+from obey._core.project import project_record, timer_fired_projection, timer_projection
 from obey._types import Event
 
 SEND = "local.v1.SendMessageResponse"
@@ -299,3 +299,27 @@ def test_events_are_frozen() -> None:
     e = project(SEND, activity("AGENT_MESSAGE_DELTA", message_delta={"content": "x"}))
     with pytest.raises(AttributeError):
         e.kind = EventKind.UNKNOWN  # type: ignore[misc]
+
+
+@pytest.mark.parametrize("field", ["late_ms"])
+@pytest.mark.parametrize("value", [str(2**63 - 1), str(-(2**63)), "9223372036855"])
+def test_timer_fired_duration_outside_range_is_a_protocol_error(field: str, value: str) -> None:
+    raw = {"timer_id": "1", "due_at": "2026-12-08T17:00:00Z", field: value}
+    with pytest.raises(CoreError) as caught:
+        timer_fired_projection(raw)
+    assert caught.value.code == "protocol_error"
+
+
+@pytest.mark.parametrize("field", ["length_ms", "every_ms"])
+@pytest.mark.parametrize("value", [str(2**63 - 1), str(-(2**63)), "9223372036855"])
+def test_timer_duration_outside_range_is_a_protocol_error(field: str, value: str) -> None:
+    raw = {"timer_id": "1", "due_at": "2026-12-08T17:00:00Z", field: value}
+    with pytest.raises(CoreError) as caught:
+        timer_projection(raw)
+    assert caught.value.code == "protocol_error"
+
+
+def test_timer_durations_at_the_go_bound_decode() -> None:
+    bound = ((1 << 63) - 1) // 1_000_000
+    raw = {"timer_id": "1", "due_at": "2026-12-08T17:00:00Z", "length_ms": str(bound)}
+    assert timer_projection(raw).length == timedelta(milliseconds=bound)

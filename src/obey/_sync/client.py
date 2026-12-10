@@ -9,7 +9,6 @@ import os
 import warnings
 import weakref
 from collections.abc import Mapping
-from dataclasses import replace
 from types import TracebackType
 from typing import Any, TypeVar
 
@@ -22,6 +21,7 @@ from obey._ops import (
     Poll,
     Rearm,
     deadline_from,
+    merge_options,
     start_error,
 )
 from obey._outcome import Canceled, DeadlineExceeded, ProcessOutcome, RunnerClosed
@@ -177,11 +177,17 @@ class Client:
 
     def _call(self, call: Call) -> ProcessOutcome:
         process = self._start(call.args, call.stdin, call.deadline)
-        while (record := process.drain_next()) is not None:
-            cause = call.sink.feed(record)
-            if cause is not None:
-                process.cancel(cause)
-        return process.wait()
+        try:
+            while (record := process.drain_next()) is not None:
+                cause = call.sink.feed(record)
+                if cause is not None:
+                    process.cancel(cause)
+            return process.wait()
+        except BaseException:
+            # KeyboardInterrupt or an unexpected error: end the child within the
+            # grace, as the async client's guard does, instead of at its deadline.
+            process.finish(Canceled("operation interrupted"))
+            raise
 
     def _drive(self, op: Op[T]) -> T:
         handles: list[Process] = []
@@ -241,7 +247,7 @@ class Client:
         If creation fails after the daemon reported an identity, the error's
         ``session`` names it.
         """
-        call = replace(options if options is not None else SessionOptions(), **fields)
+        call = merge_options(options, SessionOptions, fields, "session.create")
         deadline = deadline_from(timeout, "session.create")
         return Session(self, self._drive(self._sessions.create_session(call, deadline)))
 
@@ -263,7 +269,7 @@ class Client:
         **fields: Any,
     ) -> EventStream:
         """Stream activity across a camp's sessions. Closing it detaches only."""
-        call = replace(options if options is not None else ObserveOptions(), **fields)
+        call = merge_options(options, ObserveOptions, fields, "observe")
         deadline = deadline_from(timeout, "observe")
         spec = self._drive(self._sessions.observe(call, deadline))
         return EventStream.start(self, spec, deadline)

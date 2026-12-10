@@ -362,8 +362,21 @@ class AsyncProcess:
         if self._reaped:
             return
         self._signal(kill=True)
+        self._abandon_pipes()
+
+    def _abandon_pipes(self) -> None:
         if not self._abandon.done():
             self._abandon.set_result(None)
+        # Process.wait() resolves only once every pipe has disconnected, so a
+        # descendant still holding stdout or stderr would outlast the grace. Go
+        # closes the pipes right after the kill; so does the sync runner.
+        transport = getattr(self._proc, "_transport", None)
+        if transport is None:
+            return
+        for fd in (1, 2):
+            pipe = transport.get_pipe_transport(fd)
+            if pipe is not None:
+                pipe.close()
 
     async def _read_stdout(self) -> BaseException | None:
         stream = self._proc.stdout

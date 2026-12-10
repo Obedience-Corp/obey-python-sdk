@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+import threading
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -446,6 +448,18 @@ class CancelResult:
 
 
 DEFAULT_BYTES = 64 << 20
+# The longest wait a thread or asyncio timer accepts, and within Go's time.Duration.
+MAX_WAIT_SECONDS = min(threading.TIMEOUT_MAX, ((1 << 63) - 1) / 1e9)
+
+
+def check_seconds(value: object, name: str) -> None:
+    """Raises ValueError unless ``value`` is a finite number from 0 to MAX_WAIT_SECONDS."""
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        raise ValueError(f"{name} must be a number of seconds")
+    if math.isnan(value) or value < 0:
+        raise ValueError(f"negative {name}")
+    if value > MAX_WAIT_SECONDS:
+        raise ValueError(f"{name} exceeds {MAX_WAIT_SECONDS:.0f} seconds")
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -464,16 +478,19 @@ class Limits:
     shutdown_grace: float = 0.0
 
     def normalized(self) -> Limits:
-        values = (
+        """Raises ValueError for a negative or non-integer size, or an invalid grace."""
+        sizes = (
             self.max_record_bytes,
             self.max_result_bytes,
             self.max_shutdown_bytes,
             self.stderr_tail_bytes,
             self.event_queue_size,
-            self.shutdown_grace,
         )
-        if any(value < 0 for value in values):
+        if any(isinstance(v, bool) or not isinstance(v, int) for v in sizes):
+            raise ValueError("process size limits must be integers")
+        if any(value < 0 for value in sizes):
             raise ValueError("negative process limit")
+        check_seconds(self.shutdown_grace, "shutdown_grace")
         return Limits(
             max_record_bytes=self.max_record_bytes or DEFAULT_BYTES,
             max_result_bytes=self.max_result_bytes or DEFAULT_BYTES,

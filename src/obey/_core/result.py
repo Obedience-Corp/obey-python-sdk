@@ -7,9 +7,9 @@ has exited, calls ``finish`` with an ``Outcome`` describing how it ended.
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from datetime import timedelta
 
 from obey._core.decoder import Decoder
+from obey._core.durations import milliseconds
 from obey._core.envelope import Envelope
 from obey._core.errors import CoreError
 from obey._core.project import project_record
@@ -81,6 +81,8 @@ class ResultBuilder:
         projected: list[Event] = []
 
         def validate(record: Envelope) -> int:
+            if record.type == "usage" and record.latency_ms is not None:
+                milliseconds(record.latency_ms, "usage latency")
             event = project_record(record)
             projected.append(event)
             if record.type == "event" and event.diagnostic is not None:
@@ -117,7 +119,7 @@ class ResultBuilder:
                     else r.cached_tokens,
                     latency=usage.latency
                     if r.latency_ms is None
-                    else timedelta(milliseconds=r.latency_ms),
+                    else milliseconds(r.latency_ms, "usage latency"),
                 ),
             )
         elif r.type == "event":
