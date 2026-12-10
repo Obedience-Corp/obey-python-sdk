@@ -350,6 +350,8 @@ SCRIPTED = (
     ("session", "approvals"),
     ("session", "approve"),
     ("session", "stop"),
+    ("session", "timers"),
+    ("session", "cancel-timer"),
     ("turn", "show"),
     ("turn", "cancel"),
     ("observe",),

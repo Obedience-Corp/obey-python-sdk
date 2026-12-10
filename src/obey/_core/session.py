@@ -104,6 +104,16 @@ def approvals_list(data: bytes) -> list[Any]:
     return j.array(payload_object(j.loads(data)), "approvals")
 
 
+def timers_list(data: bytes) -> list[Any]:
+    """The ``timers`` array of a ``session timers`` document."""
+    return j.array(_document(data), "timers")
+
+
+def cancelled_timer(data: bytes) -> Any:
+    """The ``timer`` object of a ``session cancel-timer`` document."""
+    return _document(data).get("timer")
+
+
 def compact(value: Any) -> bytes:
     """A parsed JSON value as compact bytes, where Go keeps the original bytes."""
     return json.dumps(value, separators=(",", ":"), ensure_ascii=False).encode()

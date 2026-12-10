@@ -1,8 +1,8 @@
 """Python client for the Obey daemon, through the installed ``obey`` CLI.
 
 Pre-release. ``Client`` and ``AsyncClient`` cover capabilities, status,
-discovery, one-shot prompts, sessions, turns, approvals and observation.
-Session timers are not implemented yet.
+discovery, one-shot prompts, sessions, turns, approvals, observation and
+session timers.
 """
 
 from obey._async.client import AsyncClient
@@ -49,6 +49,7 @@ from obey._types import (
     SessionRef,
     StreamFidelity,
     Terminal,
+    Timer,
     TimerFired,
     ToolCall,
     ToolPolicy,
@@ -113,6 +114,7 @@ __all__ = [
     "SessionRef",
     "StreamFidelity",
     "Terminal",
+    "Timer",
     "TimerFired",
     "ToolCall",
     "ToolPolicy",

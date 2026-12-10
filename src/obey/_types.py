@@ -287,6 +287,26 @@ class TimerFired:
 
 
 @dataclass(frozen=True, slots=True)
+class Timer:
+    """A pending timer the session's model set (``Session.timers``).
+
+    ``length`` is the countdown it was set with, zero for a clock time.
+    ``every`` is the repeat interval and ``repeats_left`` counts the next
+    firing too; both are zero when it does not repeat. ``raw`` is the parsed
+    timer object.
+    """
+
+    timer_id: str
+    label: str
+    due_at: datetime
+    length: timedelta
+    has_prompt: bool
+    every: timedelta
+    repeats_left: int
+    raw: Any = None
+
+
+@dataclass(frozen=True, slots=True)
 class Event:
     kind: EventKind
     protocol: ProtocolVersion

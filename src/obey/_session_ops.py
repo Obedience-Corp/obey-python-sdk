@@ -14,11 +14,11 @@ from typing import Any
 from obey._core import _json as j
 from obey._core import session as core
 from obey._core.acceptance import decode_acceptance, receipt_identity
-from obey._core.argv import encode_config, go_blank, merge_session
+from obey._core.argv import encode_config, go_blank, go_trim_space, merge_session
 from obey._core.decoder import Decoder
 from obey._core.envelope import CREATE, SEND, Envelope, decode_envelope
 from obey._core.errors import CoreError
-from obey._core.project import pending_approval_projection
+from obey._core.project import pending_approval_projection, timer_projection
 from obey._core.read_error import decode_read_error
 from obey._core.transcript import decode_transcript_page
 from obey._core.turn import completed_attempt, decode_turn_state, wait_step
@@ -47,6 +47,7 @@ from obey._types import (
     SendOptions,
     SessionOptions,
     SessionRef,
+    Timer,
     TranscriptOptions,
     TranscriptPage,
     TurnRef,
@@ -60,6 +61,7 @@ CANCEL = "obey.turn.cancel"
 STOP = "obey.session.stop"
 ATTACH = "obey.session.attach"
 OBSERVE = "obey.observe"
+TIMERS = "obey.session.timers"
 TURN_POLL_INTERVAL = 0.25
 _DEFINITE_SEND = frozenset(
     (
@@ -830,6 +832,49 @@ class SessionOps:
         except CoreError as exc:
             raise _core_error(exc, "turn.cancel", ref, raw) from exc
         return CancelResult(status, state)
+
+    # Timers
+
+    def timers(self, session: SessionRef, deadline: float | None) -> Op[list[Timer]]:
+        """Go ``Session.Timers``: pending timers, soonest first."""
+        args = ["session", "timers", "id:" + session.session_id]
+        data = yield from self._timer_read(session, "session.timers", args, deadline)
+        ref = _ref(session)
+        try:
+            return [timer_projection(raw) for raw in core.timers_list(data)]
+        except CoreError as exc:
+            raise _core_error(
+                CoreError("protocol_error", str(exc)), "session.timers", ref, None
+            ) from exc
+
+    def cancel_timer(self, session: SessionRef, timer_id: str, deadline: float | None) -> Op[Timer]:
+        """Go ``Session.CancelTimer``: cancel one pending timer and return it."""
+        ref = _ref(session)
+        timer_id = go_trim_space(timer_id) if isinstance(timer_id, str) else ""
+        if timer_id == "" or "\x00" in timer_id or "\n" in timer_id:
+            raise failed("invalid_input", "session.cancel_timer", "timer ID is required", ref)
+        args = ["session", "cancel-timer", "id:" + session.session_id, timer_id]
+        data = yield from self._timer_read(session, "session.cancel_timer", args, deadline)
+        try:
+            return timer_projection(core.cancelled_timer(data))
+        except CoreError as exc:
+            raise _core_error(
+                CoreError("protocol_error", str(exc)), "session.cancel_timer", ref, None
+            ) from exc
+
+    def _timer_read(
+        self, session: SessionRef, operation: str, args: list[str], deadline: float | None
+    ) -> Op[bytes]:
+        self.c.check_open()
+        ref = _ref(session)
+        problem = core.session_ref_problem(session)
+        if problem:
+            raise failed("invalid_input", operation, problem, ref)
+        try:
+            yield from self.c.require_protocol("session_timers", TIMERS, 1, deadline)
+        except ObeyError as exc:
+            raise scoped(exc, ref) from exc.__cause__
+        return (yield from self.read_json(args, operation, ref, deadline))
 
     def stop(self, session: SessionRef, deadline: float | None) -> Op[None]:
         ref = _ref(session)

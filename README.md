@@ -7,9 +7,7 @@ activity, and durable sessions that keep running after your process exits.
 > PyPI, and the API may change before 1.0. No release exists yet. Today
 > `Client` and `AsyncClient` run one-shot prompts, read capabilities and
 > daemon status, discover providers and models, and drive sessions, turns,
-> approvals and observation. Session timers are planned for 0.3. One-shot
-> prompts and discovery are planned for 0.1; sessions, turns, approvals and
-> observation for 0.2. See [API overview](#api-overview).
+> approvals, observation and session timers. See [API overview](#api-overview).
 
 ## What Obey is
 
@@ -198,16 +196,18 @@ Available today on both clients:
 | Read history and activity | `session.transcript`, `session.attach`, `client.observe` |
 | Handle approvals | `session.pending_approvals`, `session.respond_approval` |
 | Control work explicitly | `turn.cancel`, `session.stop` |
+| Session timers | `timer_owner`, `timer_prompts_to_client`, `session.timers`, `session.cancel_timer`, `timer_fired` events |
 
 `AsyncClient` returns `AsyncSession`, `AsyncTurn` and `AsyncEventStream`
 (`async for`, `aclose()`); `Client` returns `Session`, `Turn` and
 `EventStream` (`for`, `close()`).
 
-Planned:
-
-| Workflow | API | Planned release |
-| --- | --- | --- |
-| Session timers | `timer_owner`, `session.timers`, `session.cancel_timer`, `timer_fired` events | 0.3 |
+Timers are set by the session's model through its timer tool. Sessions created
+with the same `timer_owner` share them. A due timer arrives on `session.attach`
+as an event of kind `timer_fired` that belongs to no turn. With
+`timer_prompts_to_client=True`, a timer's prompt is delivered in
+`event.timer_fired.prompt` for your code to run, and the daemon does not start
+a turn for it.
 
 Options are frozen, keyword-only dataclasses: `SessionOptions`, `RunOptions`,
 `SendOptions`, `AttachOptions`, `ObserveOptions`, `TranscriptOptions` and
@@ -264,10 +264,10 @@ each operation. It never infers support from a version number. An operation the
 installed Obey cannot serve fails with `unsupported_protocol` or
 `unsupported_capability` before anything is created.
 
-| Obey | Planned support |
+| Obey | Support |
 | --- | --- |
-| 0.12.0 and later | Everything in 0.1 and 0.2: one-shot prompts with live events, discovery, sessions and controls |
-| Advertising `session_timers` | Session timers, planned for 0.3. Obey 0.13.0 advertises them; this SDK does not implement them yet |
+| 0.12.0 | One-shot prompts with live events, discovery, sessions, approvals and controls. Timers raise `unsupported_protocol` |
+| 0.13.0 | All of the above, plus session timers (`session_timers` v1 and v2). Verified against the stable release in the installed lane |
 
 Platforms at first release: Linux is supported, macOS after a native lifecycle
 run, and Windows may load and run one-shot prompts but graceful shutdown is

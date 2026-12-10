@@ -25,6 +25,7 @@ from obey._types import (
     Result,
     SendOptions,
     SessionRef,
+    Timer,
     TranscriptOptions,
     TranscriptPage,
     TurnRef,
@@ -112,6 +113,18 @@ class AsyncSession:
         deadline = deadline_from(timeout, "session.approve")
         await self._client._drive(
             self._client._sessions.respond_approval(self._ref, decision, deadline)
+        )
+
+    async def timers(self, *, timeout: float | None = None) -> list[Timer]:
+        """Pending timers the session's model set, soonest first."""
+        deadline = deadline_from(timeout, "session.timers")
+        return await self._client._drive(self._client._sessions.timers(self._ref, deadline))
+
+    async def cancel_timer(self, timer_id: str, *, timeout: float | None = None) -> Timer:
+        """Cancel the pending timer ``timer_id`` and return it; unknown is ``not_found``."""
+        deadline = deadline_from(timeout, "session.cancel_timer")
+        return await self._client._drive(
+            self._client._sessions.cancel_timer(self._ref, timer_id, deadline)
         )
 
     async def stop(self, *, timeout: float | None = None) -> None:

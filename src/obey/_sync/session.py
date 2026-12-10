@@ -26,6 +26,7 @@ from obey._types import (
     Result,
     SendOptions,
     SessionRef,
+    Timer,
     TranscriptOptions,
     TranscriptPage,
     TurnRef,
@@ -108,6 +109,22 @@ class Session:
         """Send one explicit decision. Never retried; check ``decision_indeterminate``."""
         deadline = deadline_from(timeout, "session.approve")
         self._client._drive(self._client._sessions.respond_approval(self._ref, decision, deadline))
+
+    def timers(self, *, timeout: float | None = None) -> list[Timer]:
+        """Pending timers the session's model set, soonest first.
+
+        Sessions created with the same ``timer_owner`` share them. Needs an Obey
+        that advertises the ``session_timers`` protocol.
+        """
+        deadline = deadline_from(timeout, "session.timers")
+        return self._client._drive(self._client._sessions.timers(self._ref, deadline))
+
+    def cancel_timer(self, timer_id: str, *, timeout: float | None = None) -> Timer:
+        """Cancel the pending timer ``timer_id`` and return it; unknown is ``not_found``."""
+        deadline = deadline_from(timeout, "session.cancel_timer")
+        return self._client._drive(
+            self._client._sessions.cancel_timer(self._ref, timer_id, deadline)
+        )
 
     def stop(self, *, timeout: float | None = None) -> None:
         """End the daemon session. This is the only call that does."""

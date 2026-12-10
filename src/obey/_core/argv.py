@@ -43,6 +43,16 @@ def go_blank(value: str) -> bool:
     return all(c in _GO_SPACE for c in value)
 
 
+def go_trim_space(value: str) -> str:
+    """Go ``strings.TrimSpace``."""
+    start, end = 0, len(value)
+    while start < end and value[start] in _GO_SPACE:
+        start += 1
+    while end > start and value[end - 1] in _GO_SPACE:
+        end -= 1
+    return value[start:end]
+
+
 def merge_session(base: SessionOptions, override: SessionOptions) -> dict[str, Any]:
     """Go ``mergeSession``: a non-empty override field wins, empty selects the default.
 
