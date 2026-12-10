@@ -933,3 +933,51 @@ def test_failed_wait_ends_its_attach_child(fake: Fake) -> None:
     with pytest.raises(ProcessLookupError):
         os.kill(attach["pid"], 0)
     assert "session stop" not in commands(fake)
+
+
+# Establishment: the first record is bounded by the unary timeout, never the stream.
+
+
+@pytest.fixture
+def short_establishment(monkeypatch: pytest.MonkeyPatch) -> float:
+    for module in ("obey._session_ops", "obey._sync.session", "obey._async.session"):
+        monkeypatch.setattr(f"{module}.UNARY_TIMEOUT", 0.5)
+    return 0.5
+
+
+@pytest.mark.usefixtures("short_establishment")
+def test_attach_outlives_its_establishment_window(fake: Fake) -> None:
+    fake.script(
+        session_info=[session_info()], session_attach=[{"records": [MARKER], "block": True}]
+    )
+    with fake.session_client().open_session(REF).attach() as stream:
+        assert next(stream).kind is EventKind.MARKER
+        time.sleep(1.0)
+        pid = next(c["pid"] for c in fake.calls() if c["argv"][:2] == ["session", "attach"])
+        os.kill(pid, 0)
+    with pytest.raises(ProcessLookupError):
+        os.kill(pid, 0)
+
+
+@pytest.mark.usefixtures("short_establishment")
+def test_attach_establishment_is_bounded(fake: Fake) -> None:
+    fake.script(session_info=[session_info()], session_attach=[{"records": [], "block": True}])
+    session = fake.session_client().open_session(REF)
+    started = time.monotonic()
+    with pytest.raises(ObeyError) as caught:
+        session.attach()
+    assert caught.value.code == "timeout"
+    assert time.monotonic() - started < 5
+
+
+@pytest.mark.usefixtures("short_establishment")
+def test_wait_outlives_its_establishment_window(fake: Fake) -> None:
+    fake.script(
+        turn_show=[turn_doc("running")] * 7 + [turn_doc("completed", "a1")],
+        session_attach=[{"records": [MARKER], "block": True}],
+        session_transcript=RETAINED,
+    )
+    turn = fake.session_client().open_turn(TurnRef(CAMP, SESSION, TURN))
+    started = time.monotonic()
+    assert turn.wait().text == "Done"
+    assert time.monotonic() - started > 1.0

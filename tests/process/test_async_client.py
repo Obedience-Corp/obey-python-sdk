@@ -320,3 +320,58 @@ def test_cancelled_event_stream_task_detaches(sync_fake: Fake) -> None:
         assert ["session", "stop"] not in [call["argv"][:2] for call in fake.calls()]
 
     run(sync_fake, scenario)
+
+
+def test_event_stream_outlives_its_establishment_window(
+    sync_fake: Fake, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The blocking wrapper idles the loop between calls, so this runs on a live loop.
+    monkeypatch.setattr("obey._async.session.UNARY_TIMEOUT", 0.5)
+    marker = {
+        "protocol": "obey.session.attach",
+        "version": 1,
+        "type": "event",
+        "payload_type": "local.v1.AttachSessionResponse",
+        "payload": {"marker": {"type": "ATTACH_MARKER_TYPE_BACKFILL_COMPLETE"}},
+        "campaign_id": "c1",
+        "session_id": "s1",
+        "requested_session_id": "s1",
+        "observed_session_id": "s1",
+    }
+    sync_fake.script(
+        session_info=[{"document": {"session": {"id": "s1", "campaign_id": "c1"}}}],
+        session_attach=[{"records": [marker], "block": True}],
+    )
+
+    async def scenario(fake: Fake) -> None:
+        async with session_client(fake) as c:
+            session = await c.open_session(SessionRef("c1", "s1"))
+            async with await session.attach() as stream:
+                assert (await stream.__anext__()).kind is EventKind.MARKER
+                await asyncio.sleep(1.0)
+                assert c._runner.active()
+                attach = next(x for x in fake.calls() if x["argv"][:2] == ["session", "attach"])
+                os.kill(attach["pid"], 0)
+            assert not c._runner.active()
+
+    run(sync_fake, scenario)
+
+
+def test_a_wake_before_the_waiter_runs_is_not_lost(sync_fake: Fake) -> None:
+    # The shutdown watcher waited out the whole grace period when the child was
+    # reaped after it chose to wait but before its waiter first ran.
+    async def scenario(fake: Fake) -> None:
+        runner, process = await start(fake, "graceful", FAST)
+        change: object = process._changed()
+        process._wake()
+        registered = isinstance(change, asyncio.Future) and change.done()
+        if not registered:
+            getattr(change, "close", lambda: None)()
+        assert registered, "a waiter taken before a wake must observe it"
+        process.cancel(Canceled("test"))
+        while await process.drain_next() is not None:
+            pass
+        await process.wait()
+        await runner.close()
+
+    run(sync_fake, scenario)

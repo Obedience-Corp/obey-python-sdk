@@ -137,10 +137,12 @@ class AsyncProcess:
             if not waiter.done():
                 waiter.set_result(None)
 
-    async def _changed(self) -> None:
-        waiter = self._loop.create_future()
+    def _changed(self) -> asyncio.Future[None]:
+        # Registered before the caller awaits: a coroutine would join the waiters
+        # only when it first runs, and a wake in between would be lost.
+        waiter: asyncio.Future[None] = self._loop.create_future()
         self._waiters.append(waiter)
-        await waiter
+        return waiter
 
     def cancel(self, cause: BaseException) -> None:
         """Start bounded shutdown. The first cause wins."""

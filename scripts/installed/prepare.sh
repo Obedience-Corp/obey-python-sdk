@@ -15,7 +15,14 @@ case "$installed" in
  /demo/venv/*) ;;
  *) echo "obey resolved outside the venv: $installed" >&2; exit 1 ;;
 esac
-cp /sdk/tests/consumer/installed/check.py /demo/check/check.py
+packages=$(uv pip list --python /demo/venv/bin/python --format freeze)
+printf '%s\n' "$packages" > /evidence/python-packages.txt
+case "$packages" in
+ obey-sdk==*) [ "$(printf '%s\n' "$packages" | wc -l)" -eq 1 ] || { echo "unexpected consumer dependencies: $packages" >&2; exit 1; } ;;
+ *) echo "unexpected consumer dependencies: $packages" >&2; exit 1 ;;
+esac
+cp /sdk/tests/consumer/installed/check.py /sdk/tests/consumer/installed/selftest.py /demo/check/
+/demo/venv/bin/python -I -W error /demo/check/selftest.py
 printf '%s\n' "revision=$SDK_SOURCE_REVISION" "dirty=$SDK_SOURCE_DIRTY" > /evidence/sdk-source.txt
 basename /demo/build/dist/*.whl > /evidence/sdk-wheel.txt
 sha256sum /demo/build/dist/*.whl | cut -d' ' -f1 >> /evidence/sdk-wheel.txt

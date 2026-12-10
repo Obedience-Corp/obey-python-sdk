@@ -68,7 +68,13 @@ def leak_check(hard_limit: None) -> Iterator[None]:
     yield
     # No grace here: every SDK path joins its threads and reaps its child before returning.
     assert _children() == [], "child process left behind"
-    assert set(threading.enumerate()) - threads == set(), "thread left behind"
+    extra = set(threading.enumerate()) - threads
+    for thread in extra:
+        # Python 3.11's asyncio child watcher thread delivers the exit status and
+        # then ends on its own; the child is already reaped (checked above).
+        if thread.name.startswith("asyncio-waitpid-"):
+            thread.join(5)
+    assert {t for t in extra if t.is_alive()} == set(), "thread left behind"
     assert _fds() - fds == set(), "pipe left open"
 
 
