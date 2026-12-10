@@ -30,6 +30,7 @@ from obey._outcome import (
     PipesAbandoned,
     ProcessOutcome,
     RunnerClosed,
+    Signal,
     Stopped,
 )
 from obey._types import Limits
@@ -172,6 +173,38 @@ class AsyncProcess:
             if self._queue_closed:
                 return await self._after_queue()
             await self._changed()
+
+    async def poll(self, timeout: float) -> bytes | Signal:
+        """The asyncio counterpart of the sync ``Process.poll``."""
+        end = time.monotonic() + timeout
+        while True:
+            if self._queue:
+                record = self._queue.popleft()
+                self._wake()
+                return record
+            if self._cause is not None:
+                return Signal.STOPPED
+            if self._queue_closed:
+                break
+            remaining = end - time.monotonic()
+            if remaining <= 0:
+                return Signal.TICK
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(self._changed(), remaining)
+        last = await self._after_queue()
+        return Signal.EOF if last is None else last
+
+    def set_deadline(self, deadline: float | None) -> None:
+        self._deadline = deadline
+        self._wake()
+
+    async def finish(self, cause: BaseException) -> ProcessOutcome:
+        """Cancel with ``cause`` unless already ended, drain everything and wait."""
+        if not self._done:
+            self.cancel(cause)
+        while await self.drain_next() is not None:
+            pass
+        return await self.wait()
 
     async def _after_queue(self) -> bytes | None:
         if self._spool:

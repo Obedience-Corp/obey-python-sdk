@@ -36,6 +36,7 @@ from obey._core.envelope import RUN, Envelope
 from obey._core.errors import CoreError
 from obey._core.machine import MachineCollector, decode_status, protocol_call_error
 from obey._core.result import ResultBuilder
+from obey._errors_util import scoped
 from obey._files import InvalidInput, validate_send_files
 from obey._outcome import DeadlineExceeded, OutputLimit, ProcessOutcome, RunnerClosed
 from obey._types import (
@@ -75,7 +76,43 @@ class Call:
     sink: Sink
 
 
-Op = Generator[Call, ProcessOutcome, T]
+@dataclass(frozen=True, slots=True)
+class Open:
+    """Start a long-lived child (attach) and receive its handle."""
+
+    args: tuple[str, ...]
+    deadline: float | None
+
+
+@dataclass(frozen=True, slots=True)
+class Poll:
+    """The next record of ``handle`` (drained, as Go's wait pump does), or a Signal.
+
+    ``TICK`` when ``timeout`` passes first; ``STOPPED`` once the child was
+    canceled or its deadline passed; ``EOF`` at the end of its output.
+    """
+
+    handle: Any
+    timeout: float
+
+
+@dataclass(frozen=True, slots=True)
+class Rearm:
+    """Replace the deadline of ``handle``."""
+
+    handle: Any
+    deadline: float | None
+
+
+@dataclass(frozen=True, slots=True)
+class Finish:
+    """Cancel ``handle`` if it still runs, drain it and receive its ``ProcessOutcome``."""
+
+    handle: Any
+
+
+Effect = Call | Open | Poll | Rearm | Finish
+Op = Generator[Effect, Any, T]
 
 
 @dataclass(frozen=True, slots=True)
@@ -157,14 +194,6 @@ def start_error(exc: BaseException) -> ObeyError:
 
 def _invalid(message: str) -> ObeyError:
     return ObeyError("invalid_options", message, operation="construct")
-
-
-def _scoped(error: ObeyError, ref: TurnRef) -> ObeyError:
-    error.session = ref.session if ref.camp_id or ref.session_id else None
-    error.turn_id = ref.turn_id or None
-    error.idempotency_key = ref.idempotency_key or None
-    error.client_ref = ref.client_ref or None
-    return error
 
 
 class ClientCore:
@@ -358,6 +387,35 @@ class ClientCore:
             raise self.outcome_error(operation, out, extra=extra)
         return bytes(sink.data), out
 
+    def machine_call(
+        self,
+        args: Sequence[str],
+        stdin: bytes | None,
+        operation: str,
+        name: str,
+        *,
+        ref: TurnRef,
+        deadline: float | None,
+        expected_call: str | None = None,
+    ) -> Op[tuple[list[Envelope], ObeyError | None]]:
+        """Go ``machineDocumentInput``: the retained records, and the call's error if any."""
+        collector = MachineCollector(name, ref, expected_call)
+        out = yield Call(tuple(args), stdin, bounded(deadline), CollectorSink(collector))
+        scope = collector.scope()
+        finish_error = collector.finish(out.exit_code)
+        if finish_error is None and (out.ok or (out.exit_code == 0 and out.core().context_only)):
+            return collector.records, None
+        if out.output_limit or finish_error is None:
+            return collector.records, scoped(self.outcome_error(operation, out), scope)
+        error = protocol_call_error(operation, name, scope, finish_error, out.core())
+        if collector.invalid_raw is not None:
+            error.raw_record = collector.invalid_raw
+            error.diagnostics = (
+                *error.diagnostics,
+                Diagnostic(error.code, str(finish_error), "error", None, collector.invalid_raw),
+            )
+        return collector.records, error
+
     def machine_document(
         self,
         args: Sequence[str],
@@ -369,22 +427,18 @@ class ClientCore:
         deadline: float | None,
         expected_call: str | None = None,
     ) -> Op[list[Envelope]]:
-        collector = MachineCollector(name, ref, expected_call)
-        out = yield Call(tuple(args), stdin, bounded(deadline), CollectorSink(collector))
-        scope = collector.scope()
-        finish_error = collector.finish(out.exit_code)
-        if finish_error is None and (out.ok or (out.exit_code == 0 and out.core().context_only)):
-            return collector.records
-        if out.output_limit or finish_error is None:
-            raise _scoped(self.outcome_error(operation, out), scope)
-        error = protocol_call_error(operation, name, scope, finish_error, out.core())
-        if collector.invalid_raw is not None:
-            error.raw_record = collector.invalid_raw
-            error.diagnostics = (
-                *error.diagnostics,
-                Diagnostic(error.code, str(finish_error), "error", None, collector.invalid_raw),
-            )
-        raise error
+        records, error = yield from self.machine_call(
+            args,
+            stdin,
+            operation,
+            name,
+            ref=ref,
+            deadline=deadline,
+            expected_call=expected_call,
+        )
+        if error is not None:
+            raise error
+        return records
 
     # Status
 

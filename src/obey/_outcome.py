@@ -3,10 +3,19 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from enum import Enum
 
 from obey._core.result import Outcome
 
 SHUTDOWN_RECORD_OVERHEAD = 64
+
+
+class Signal(Enum):
+    """Non-record results of ``Process.poll``."""
+
+    EOF = "eof"
+    TICK = "tick"
+    STOPPED = "stopped"
 
 
 class Canceled(Exception):
