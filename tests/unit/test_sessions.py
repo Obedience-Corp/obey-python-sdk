@@ -27,6 +27,7 @@ from obey import (
 from obey._core import session as core
 from obey._core.envelope import decode_envelope
 from obey._core.errors import CoreError
+from obey._files import MAX_SEND_BYTES
 from obey._session_ops import ATTACH, SessionOps
 
 REF = SessionRef("camp", "session")
@@ -69,11 +70,15 @@ def test_send_options_own_key_and_validation_before_spawn(client: Client) -> Non
         assert core.prepare_send(case)[1], case
     for mode in ("", "autonomous", "supervised", "plan", "discussion", "fest", "vendor:p/v:s"):
         assert core.prepare_send(SendOptions(mode=mode))[1] == ""
-    for prompt in ("", "x" * (10 * 1024 * 1024 + 1)):
+    for prompt in ("", "x" * (MAX_SEND_BYTES + 1)):
         error = first_effect_error(ops(client).send(REF, prompt, SendOptions(), None))
         assert error.code == "invalid_input"
         assert error.idempotency_key
         assert not error.acceptance_indeterminate
+    largest = ops(client).send(REF, "x" * MAX_SEND_BYTES, SendOptions(), None)
+    assert next(largest) is not None
+    largest.close()
+    assert MAX_SEND_BYTES == 6 << 20
 
 
 def send_record(camp: str, session: str, outer: str, inner: str) -> bytes:

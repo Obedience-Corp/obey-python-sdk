@@ -365,9 +365,10 @@ def scripted(args: list[str], ledger: str | None) -> int | None:
     ``document`` (one JSON document), ``exit``, ``delay`` and ``block``.
     """
     script_path = os.environ.get("SDK_SCRIPT")
-    key = next((" ".join(k) for k in SCRIPTED if tuple(args[: len(k)]) == k), None)
-    if not script_path or key is None:
+    command = next((k for k in SCRIPTED if tuple(args[: len(k)]) == k), None)
+    if not script_path or command is None:
         return None
+    key = " ".join(command)
     steps = json.loads(Path(script_path).read_text()).get(key)
     if not steps:
         return None
@@ -381,7 +382,7 @@ def scripted(args: list[str], ledger: str | None) -> int | None:
         for line in Path(ledger).read_text().splitlines():
             argv = json.loads(line)["argv"]
             argv = argv[2:] if argv[:1] == ["--socket"] else argv
-            if " ".join(argv).startswith(key):
+            if tuple(argv[: len(command)]) == command:
                 calls += 1
     step = steps[min(calls - 1, len(steps) - 1)]
     if step.get("block"):

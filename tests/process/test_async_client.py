@@ -280,3 +280,43 @@ def test_open_session_rejects_a_foreign_session(sync_fake: Fake) -> None:
             assert caught.value.code == "scope_mismatch"
 
     run(sync_fake, scenario)
+
+
+def test_cancelled_event_stream_task_detaches(sync_fake: Fake) -> None:
+    marker = {
+        "protocol": "obey.session.attach",
+        "version": 1,
+        "type": "event",
+        "payload_type": "local.v1.AttachSessionResponse",
+        "payload": {"marker": {"type": "ATTACH_MARKER_TYPE_BACKFILL_COMPLETE"}},
+        "campaign_id": "c1",
+        "session_id": "s1",
+        "requested_session_id": "s1",
+        "observed_session_id": "s1",
+    }
+    sync_fake.script(
+        session_info=[{"document": {"session": {"id": "s1", "campaign_id": "c1"}}}],
+        session_attach=[{"records": [marker], "block": True}],
+    )
+
+    async def scenario(fake: Fake) -> None:
+        async with session_client(fake) as c:
+            session = await c.open_session(SessionRef("c1", "s1"))
+            stream = await session.attach()
+            assert (await stream.__anext__()).kind is EventKind.MARKER
+            task = asyncio.create_task(stream.__anext__())
+            await asyncio.sleep(0.2)
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+            assert not c._runner.active()
+            with pytest.raises(ObeyError) as caught:
+                await asyncio.wait_for(stream.__anext__(), 5)
+            assert caught.value.code == "canceled"
+            await stream.aclose()
+        attach = next(c for c in fake.calls() if c["argv"][:2] == ["session", "attach"])
+        with pytest.raises(ProcessLookupError):
+            os.kill(attach["pid"], 0)
+        assert ["session", "stop"] not in [call["argv"][:2] for call in fake.calls()]
+
+    run(sync_fake, scenario)

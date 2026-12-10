@@ -218,11 +218,15 @@ class Fake:
         """Script session commands: keyword ``turn_show`` is the command ``turn show``."""
         self.script_path.write_text(json.dumps({k.replace("_", " "): v for k, v in steps.items()}))
 
-    def session_client(self, **options: Any) -> Any:
-        """A client whose fake advertises every session protocol and daemon feature."""
+    def session_client(
+        self, without: tuple[str, ...] = (), doctor: str | None = None, **options: Any
+    ) -> Any:
+        """A client whose fake advertises every session protocol and daemon feature
+        except the capability keys and feature names in ``without``."""
+        features = {name: True for name in SESSION_FEATURES if name not in without}
         env = {
-            "SDK_DOCTOR": session_doctor(),
-            "SDK_FEATURES": json.dumps(dict.fromkeys(SESSION_FEATURES, True)),
+            "SDK_DOCTOR": doctor or session_doctor(without),
+            "SDK_FEATURES": json.dumps(features),
             "SDK_SCRIPT": str(self.script_path),
         }
         return self.client(env=env, **options)
@@ -272,9 +276,11 @@ SESSION_PROTOCOLS = {
 }
 
 
-def session_doctor() -> str:
+def session_doctor(without: tuple[str, ...] = ()) -> str:
     capabilities = {
-        key: {"protocol": name, "versions": [1]} for key, name in SESSION_PROTOCOLS.items()
+        key: {"protocol": name, "versions": [1]}
+        for key, name in SESSION_PROTOCOLS.items()
+        if key not in without
     }
     return json.dumps(
         {"schema": "obey.doctor", "version": 3, "status": "fail", "capabilities": capabilities}

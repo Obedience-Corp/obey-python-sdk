@@ -8,11 +8,12 @@ SDK's verification rows.
 from __future__ import annotations
 
 import json
+import os
 import time
 from typing import Any
 
 import pytest
-from support import CORPUS, Fake
+from support import CORPUS, SESSION_PROTOCOLS, Fake
 
 from obey import (
     ApprovalDecision,
@@ -113,7 +114,8 @@ def commands(fake: Fake) -> list[str]:
 
 
 def argv_of(fake: Fake, command: str) -> list[list[str]]:
-    return [c["argv"] for c in fake.calls() if " ".join(c["argv"]).startswith(command)]
+    words = command.split()
+    return [c["argv"] for c in fake.calls() if c["argv"][: len(words)] == words]
 
 
 def corpus(name: str) -> dict[str, Any]:
@@ -498,6 +500,9 @@ def test_a_canceled_wait_leaves_the_session_alone(fake: Fake) -> None:
     assert caught.value.partial is not None
     assert "session stop" not in commands(fake)
     assert "turn cancel" not in commands(fake)
+    attach = next(c for c in fake.calls() if c["argv"][:2] == ["session", "attach"])
+    with pytest.raises(ProcessLookupError):
+        os.kill(attach["pid"], 0)
 
 
 def test_attach_events_and_successor(fake: Fake) -> None:
@@ -667,3 +672,264 @@ def test_send_validates_files_before_spawning(fake: Fake) -> None:
     session.send("hello", files=(str(attached),), **KEYS)
     sent = argv_of(fake, "session send")[0]
     assert sent[sent.index("--file") + 1] == str(attached)
+
+
+def attach_fixture(name: str, **changes: Any) -> dict[str, Any]:
+    """An attach corpus fixture with the scope a real CLI adds to each record."""
+    loaded = corpus(name)
+    records = []
+    for record in loaded["records"]:
+        scoped = {"campaign_id": CAMP, "session_id": SESSION, **record}
+        scoped["requested_session_id"] = SESSION
+        if scoped["type"] == "event":
+            scoped["observed_session_id"] = scoped["session_id"]
+            inner = scoped["payload"].get("backfill") or scoped["payload"].get("live") or {}
+            if inner.get("turn_id"):
+                scoped["turn_id"] = inner["turn_id"]
+        records.append({**scoped, **changes})
+    return {"records": records, "exit": loaded["exit_code"]}
+
+
+def observe_fixture(name: str) -> dict[str, Any]:
+    loaded = corpus(name)
+    records = [{"campaign_id": CAMP, **r} for r in loaded["records"]]
+    return {"records": records, "exit": loaded["exit_code"]}
+
+
+def drain(stream: Any) -> tuple[list[Any], ObeyError | None]:
+    events = []
+    try:
+        for event in stream:
+            events.append(event)
+    except ObeyError as exc:
+        return events, exc
+    return events, None
+
+
+@pytest.mark.parametrize(
+    ("name", "kinds", "code"),
+    [
+        (
+            "attach_backfill_marker_live_detach",
+            [EventKind.BACKFILL, EventKind.MARKER, EventKind.MESSAGE_DELTA, EventKind.TERMINAL],
+            "canceled",
+        ),
+        ("attach_unexpected_eof", [EventKind.BACKFILL, EventKind.MARKER], "incomplete_stream"),
+    ],
+)
+def test_attach_fixtures(fake: Fake, name: str, kinds: list[EventKind], code: str) -> None:
+    fake.script(session_info=[session_info()], session_attach=[attach_fixture(name)])
+    with fake.session_client().open_session(REF).attach() as stream:
+        events, error = drain(stream)
+    assert [e.kind for e in events][: len(kinds)] == kinds
+    assert error is not None
+    assert error.code == code
+    assert error.session == REF
+    marker = events[1].marker
+    assert marker is not None
+    assert [a.call_id for a in marker.pending_approvals] == ["call1"]
+
+
+@pytest.mark.parametrize(("name", "code"), [("observe_finite", None), ("observe_drop", "canceled")])
+def test_observe_fixtures(fake: Fake, name: str, code: str | None) -> None:
+    fake.script(observe=[observe_fixture(name)])
+    with fake.session_client(camp=CAMP).observe(follow=code is not None) as stream:
+        events, error = drain(stream)
+    assert events
+    assert (error.code if error else None) == code
+    if name == "observe_drop":
+        assert events[0].kind is EventKind.DROP
+
+
+def test_old_binary_cannot_read_persistent_turns(fake: Fake) -> None:
+    """The corpus labels this unsupported_capability; Go's requireProtocol reports
+    unsupported_protocol for a missing protocol, and this package follows Go."""
+    doctor = json.dumps(corpus("old_binary_persistent_read")["records"][0])
+    fake.script(turn_show=[turn_doc("completed")])
+    client = fake.session_client(doctor=doctor)
+    with pytest.raises(ObeyError) as caught:
+        client.open_turn(TurnRef(CAMP, SESSION, TURN))
+    assert caught.value.code == "unsupported_protocol"
+    assert caught.value.turn_id == TURN
+    assert "turn show" not in commands(fake)
+
+
+def test_legacy_read_failure_is_not_a_typed_read_error(fake: Fake) -> None:
+    """Empty stdout is not a JSON document, so Go's readJSON reports protocol_error."""
+    fake.script(turn_show=[{"fixture": "legacy_read_failure"}])
+    with pytest.raises(ObeyError) as caught:
+        fake.session_client().open_turn(TurnRef(CAMP, SESSION, TURN))
+    assert caught.value.code == "protocol_error"
+    assert caught.value.exit_code == 1
+    assert caught.value.raw_record is None
+
+
+def test_completed_turn_without_attempt_is_result_unavailable(fake: Fake) -> None:
+    fake.script(
+        turn_show=[{"fixture": "completed_result_unavailable"}], session_transcript=[page()]
+    )
+    turn = fake.session_client().open_turn(TurnRef(CAMP, SESSION, TURN))
+    with pytest.raises(ObeyError) as caught:
+        turn.wait()
+    assert caught.value.code == "result_unavailable"
+
+
+# Capability gates: Go's exact protocol and feature lists, checked before any child.
+
+ALL_SEND = ("chat_surfaces", "durable_turns", "send_acceptance")
+
+
+def gate_code(missing: str) -> str:
+    """Go: a missing CLI protocol is unsupported_protocol, a missing daemon feature
+    unsupported_capability."""
+    return "unsupported_protocol" if missing in SESSION_PROTOCOLS else "unsupported_capability"
+
+
+@pytest.mark.parametrize(
+    ("missing", "model"),
+    [
+        ("session_send", ""),
+        *((feature, "") for feature in ALL_SEND),
+        ("per_turn_model", "chosen"),
+    ],
+)
+def test_send_gates_before_spawning(fake: Fake, missing: str, model: str) -> None:
+    fake.script(session_info=[session_info()], session_send=[{"fixture": "send_immediate"}])
+    session = fake.session_client(without=(missing,)).open_session(REF)
+    with pytest.raises(ObeyError) as caught:
+        session.send("hello", model=model, **KEYS)
+    assert caught.value.code == gate_code(missing)
+    assert caught.value.idempotency_key == "key1"
+    assert not caught.value.acceptance_indeterminate
+    assert "session send" not in commands(fake)
+
+
+def test_per_turn_model_is_only_needed_with_a_model(fake: Fake) -> None:
+    fake.script(session_info=[session_info()], session_send=[{"fixture": "send_immediate"}])
+    session = fake.session_client(without=("per_turn_model",)).open_session(REF)
+    assert session.send("hello", **KEYS).ref.turn_id == TURN
+
+
+@pytest.mark.parametrize(
+    ("missing", "operation", "command"),
+    [
+        ("turn_cancel", "cancel", "turn cancel"),
+        ("cancel_turn", "cancel", "turn cancel"),
+        ("chat_surfaces", "cancel", "turn cancel"),
+        ("session_approve", "approve", "session approve"),
+        ("chat_surfaces", "approve", "session approve"),
+        ("session_stop", "stop", "session stop"),
+        ("session_attach", "attach", "session attach"),
+        ("chat_surfaces", "attach", "session attach"),
+        ("machine_read_errors", "approvals", "session approvals"),
+    ],
+)
+def test_controls_gate_before_spawning(
+    fake: Fake, missing: str, operation: str, command: str
+) -> None:
+    fake.script(session_info=[session_info()])
+    client = fake.session_client(without=(missing,))
+    calls = {
+        "cancel": lambda: client.open_turn(TurnRef(CAMP, SESSION, TURN)).cancel(),
+        "approve": lambda: client.open_session(REF).respond_approval(
+            ApprovalDecision(call_id="call1", approve=True)
+        ),
+        "stop": lambda: client.open_session(REF).stop(),
+        "attach": lambda: client.open_session(REF).attach(),
+        "approvals": lambda: client.open_session(REF).pending_approvals(),
+    }
+    if missing == "machine_read_errors":
+        calls["approvals"] = lambda: client.open_turn(TurnRef(CAMP, SESSION, TURN))
+        command = "turn show"
+    fake.script(session_info=[session_info()], turn_show=[turn_doc("running")])
+    with pytest.raises(ObeyError) as caught:
+        calls[operation]()
+    assert caught.value.code == gate_code(missing)
+    assert caught.value.session == REF
+    assert command not in commands(fake)
+
+
+def test_observe_follow_needs_chat_surfaces(fake: Fake) -> None:
+    fake.script(observe=[observe_fixture("observe_finite")])
+    client = fake.session_client(camp=CAMP, without=("chat_surfaces",))
+    with client.observe() as stream:
+        assert drain(stream)[1] is None
+    with pytest.raises(ObeyError) as caught:
+        client.observe(follow=True)
+    assert caught.value.code == "unsupported_capability"
+    assert commands(fake).count("observe") == 1
+
+
+# The wait algorithm without the 250 ms reread tick, so each reread is one Go names.
+
+
+def test_marker_reread_finds_a_turn_finished_before_the_marker(
+    fake: Fake, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("obey._session_ops.TURN_POLL_INTERVAL", 60.0)
+    fake.script(
+        turn_show=[turn_doc("running"), turn_doc("running"), turn_doc("completed", "a1")],
+        session_attach=[{"records": [MARKER], "block": True}],
+        session_transcript=RETAINED,
+    )
+    turn = fake.session_client().open_turn(TurnRef(CAMP, SESSION, TURN))
+    assert turn.wait(timeout=10).text == "Done"
+    assert before_transcript(fake).count("turn show") == 3
+
+
+@pytest.mark.parametrize("resolves", [False, True])
+def test_attach_eof_rereads_before_reporting(
+    fake: Fake, monkeypatch: pytest.MonkeyPatch, resolves: bool
+) -> None:
+    monkeypatch.setattr("obey._session_ops.TURN_POLL_INTERVAL", 60.0)
+    last = turn_doc("completed", "a1") if resolves else turn_doc("running")
+    fake.script(
+        turn_show=[turn_doc("running"), turn_doc("running"), turn_doc("running"), last],
+        session_attach=[{"records": [MARKER]}],
+        session_transcript=RETAINED,
+    )
+    turn = fake.session_client().open_turn(TurnRef(CAMP, SESSION, TURN))
+    if resolves:
+        assert turn.wait(timeout=10).text == "Done"
+    else:
+        with pytest.raises(ObeyError) as caught:
+            turn.wait(timeout=10)
+        assert caught.value.code == "incomplete_stream"
+    assert before_transcript(fake).count("turn show") == 4
+
+
+def before_transcript(fake: Fake) -> list[str]:
+    """Commands before the retained read; Go rereads state once more after it."""
+    seen = commands(fake)
+    return seen[: seen.index("session transcript")] if "session transcript" in seen else seen
+
+
+def test_foreign_last_record_of_an_exiting_child(fake: Fake) -> None:
+    foreign = attach_record({"marker": {"type": "ATTACH_MARKER_TYPE_BACKFILL_COMPLETE"}})
+    foreign["requested_session_id"] = "other"
+    fake.script(
+        session_info=[session_info()],
+        session_attach=[{"records": [MARKER, foreign], "exit": 1}],
+    )
+    with fake.session_client().open_session(REF).attach() as stream:
+        events, error = drain(stream)
+    assert len(events) == 1
+    assert error is not None
+    assert error.code == "scope_mismatch"
+
+
+def test_failed_wait_ends_its_attach_child(fake: Fake) -> None:
+    foreign = attach_record({"marker": {"type": "ATTACH_MARKER_TYPE_BACKFILL_COMPLETE"}})
+    foreign["campaign_id"] = "other"
+    fake.script(
+        turn_show=[turn_doc("running")],
+        session_attach=[{"records": [MARKER, foreign], "block": True}],
+    )
+    turn = fake.session_client().open_turn(TurnRef(CAMP, SESSION, TURN))
+    with pytest.raises(ObeyError) as caught:
+        turn.wait()
+    assert caught.value.code == "scope_mismatch"
+    attach = next(c for c in fake.calls() if c["argv"][:2] == ["session", "attach"])
+    with pytest.raises(ProcessLookupError):
+        os.kill(attach["pid"], 0)
+    assert "session stop" not in commands(fake)

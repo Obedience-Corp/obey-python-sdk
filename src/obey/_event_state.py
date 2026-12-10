@@ -97,6 +97,7 @@ class EventState:
     def finish(self, read_error: BaseException | None, outcome: ProcessOutcome | None) -> None:
         """Go ``EventStream.finish``. ``outcome`` is None while the child may still run."""
         cause: BaseException | None = read_error
+        joined: tuple[BaseException | None, ...] = ()
         if outcome is not None:
             try:
                 self.decoder.finish(outcome.exit_code)
@@ -107,28 +108,34 @@ class EventState:
             if decoded is None and (outcome.ok or context_only):
                 self.exhausted = True
                 return
-            cause = decoded or read_error or outcome.cause or outcome.read_error
+            # Go joins these errors; the first carries the code, and any context
+            # error among them still makes the stream canceled or timed out.
+            joined = (decoded, read_error, outcome.cause, outcome.read_error)
+            cause = next((c for c in joined if c is not None), None)
             if cause is None:
                 cause = OSError(f"exit status {outcome.exit_code}")
         assert cause is not None
-        self.error = self.public_error(cause, None)
+        self.error = self.public_error(cause, None, *(c for c in joined if c is not None))
         if outcome is not None:
             self.enrich(outcome)
         self.exhausted = True
 
-    def public_error(self, cause: BaseException, raw: bytes | None) -> ObeyError:
+    def public_error(
+        self, cause: BaseException, raw: bytes | None, *joined: BaseException
+    ) -> ObeyError:
+        causes = joined or (cause,)
         code = "protocol_error"
-        known = cause if isinstance(cause, ObeyError) else None
-        protocol = cause if isinstance(cause, CoreError) else None
+        known = next((c for c in causes if isinstance(c, ObeyError)), None)
+        protocol = next((c for c in causes if isinstance(c, CoreError)), None)
         if known is not None:
             code = known.code
         if protocol is not None:
             code = protocol.code
-        if isinstance(cause, OutputLimit):
+        if any(isinstance(c, OutputLimit) for c in causes):
             code = "output_limit"
-        elif isinstance(cause, DeadlineExceeded):
+        elif any(isinstance(c, DeadlineExceeded) for c in causes):
             code = "timeout"
-        elif isinstance(cause, Canceled):
+        elif any(isinstance(c, Canceled) for c in causes):
             code = "canceled"
         session = SessionRef(self.camp or self.expected_camp, self.requested)
         fields: dict[str, object] = {
