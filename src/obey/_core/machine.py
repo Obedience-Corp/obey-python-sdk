@@ -167,7 +167,7 @@ def decode_status(record: Envelope | None) -> DaemonStatus:
     if not isinstance(payload, dict):
         raise failure("protocol_error", "status payload is not an object")
     texts: dict[str, str] = {}
-    for key in ("version", "hostname"):
+    for key in ("daemon_version", "version", "hostname"):
         value = payload.get(key)
         if value is not None and not isinstance(value, str):
             raise failure("protocol_error", f"status {key} is not a string")
@@ -180,7 +180,9 @@ def decode_status(record: Envelope | None) -> DaemonStatus:
         if value is None or isinstance(value, bool):
             features[key] = value is True
     return DaemonStatus(
-        version=texts["version"],
+        # Obey names the field daemon_version; Go reads version, which Obey does
+        # not send. Deliberate difference: prefer daemon_version.
+        version=texts["daemon_version"] or texts["version"],
         hostname=texts["hostname"],
         capabilities_present=capabilities is not None,
         features=frozen_mapping(features),

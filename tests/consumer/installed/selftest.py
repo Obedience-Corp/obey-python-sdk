@@ -12,6 +12,7 @@ import json
 import os
 import subprocess
 import sys
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -68,7 +69,15 @@ def fixture_validates_and_streams() -> None:
     assert status == 200
     assert headers["Content-Type"] == "text/event-stream"
     assert check.Fixture.count() == 1
-    text, done = "", False
+    chunks, done = frames(payload)
+    assert done
+    assert "".join(c["delta"].get("content", "") for c in chunks) == check.ANSWER
+    assert chunks[-1]["finish_reason"] == "stop"
+    check.Fixture.requests = 0
+
+
+def frames(payload: str) -> tuple[list[dict[str, Any]], bool]:
+    chunks, done = [], False
     for line in payload.split("\n"):
         if not line.startswith("data: "):
             continue
@@ -76,10 +85,38 @@ def fixture_validates_and_streams() -> None:
         if data == "[DONE]":
             done = True
             continue
-        for choice in json.loads(data)["choices"]:
-            text += choice["delta"].get("content", "")
-    assert text == check.ANSWER
-    assert done
+        chunks.extend(json.loads(data)["choices"])
+    return chunks, done
+
+
+def fixture_plays_tool_calls_and_holds() -> None:
+    auth = "Bearer " + check.FIXTURE_KEY
+    release = threading.Event()
+    release.set()
+    held = check.Plan(hold=release)
+    arguments = {"action": "set", "in": "10m"}
+    check.Fixture.script(check.Plan("timer", arguments), check.Plan("timer", arguments), held)
+    first = json.dumps({"model": check.MODEL, "stream": True, "messages": [{"role": "user"}]})
+    ids = []
+    for _ in range(2):
+        status, _, payload = post(first, auth)
+        assert status == 200
+        chunks, done = frames(payload)
+        assert done
+        assert chunks[-1]["finish_reason"] == "tool_calls"
+        call = chunks[0]["delta"]["tool_calls"][0]
+        assert call["function"] == {"name": "timer", "arguments": json.dumps(arguments)}
+        ids.append(call["id"])
+    assert len(set(ids)) == 2, ids
+    result = [{"role": "user"}, {"role": "tool", "content": "Timer set"}]
+    body = json.dumps({"model": check.MODEL, "stream": True, "messages": result})
+    status, _, payload = post(body, auth)
+    assert status == 200
+    assert held.arrived.is_set()
+    assert frames(payload)[0][-1]["finish_reason"] == "stop"
+    assert check.Fixture.last_tool_result() == "Timer set"
+    assert check.Fixture.unused() == 0
+    assert check.Fixture.count() == 3
     check.Fixture.requests = 0
 
 
@@ -100,12 +137,16 @@ def launch(mode: str) -> subprocess.Popen[bytes]:
 
 def lifecycle_rejects_exited_child() -> None:
     p = probe()
-    p.daemon = launch("exit")
-    p.daemon.wait(5)
+    child = launch("exit")
+    p.daemon = child
+    child.wait(5)
     try:
         p.stop_daemon()
     except check.CheckFailed:
         return
+    finally:
+        assert child.stdout is not None
+        child.stdout.close()
     raise AssertionError("an unexpected exit was accepted as intentional shutdown")
 
 
@@ -115,6 +156,8 @@ def lifecycle_graceful_signal_and_reap() -> None:
     p.daemon = child
     p.stop_daemon()
     assert child.poll() is not None, "shutdown returned without reaping"
+    assert child.stdout is not None
+    child.stdout.close()
     p.stop_daemon()
 
 
@@ -124,6 +167,7 @@ def main() -> int:
         return 2
     for test in (
         fixture_validates_and_streams,
+        fixture_plays_tool_calls_and_holds,
         lifecycle_rejects_exited_child,
         lifecycle_graceful_signal_and_reap,
     ):

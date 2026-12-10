@@ -10,11 +10,12 @@ The import name `obey` is also used by an unrelated PyPI package (`obey` 0.0.1, 
 
 ## Obey
 
-`Client` and `AsyncClient` implement `capabilities`, `refresh_capabilities`,
-`status`, `providers`, `models`, `refresh_models`, `preflight`, `run_prompt` and
-`stream_prompt`. These are verified against a fake `obey` executable
-(`just test process`), not yet against a real CLI and daemon. The target is the
-Go SDK v0.3.0 behavior, which was verified against Obey 0.12.0. Support is
+`Client` and `AsyncClient` implement discovery, status, one-shot prompts,
+sessions, turns, approvals, observation and session timers. Every operation is
+tested against a fake `obey` executable (`just test process`). `just test
+installed` drives the released Obey 0.13.0 through the built wheel; see
+[integration evidence](integration-evidence.md) for what that run covers. The
+target is the Go SDK behavior at `obey-go-sdk` `origin/main`. Support is
 decided from the capabilities the installed CLI and daemon advertise, never
 from a version number. CLI capabilities come from `obey doctor --json`, as the
 Go SDK client reads them. Discovery first runs
@@ -51,6 +52,9 @@ transport.
   cannot close a pipe under a blocked reader, so on POSIX the reader threads
   wait on a wake pipe as well and stop when the child is killed. On Windows the
   readers block until every holder of the pipe exits.
+- `DaemonStatus.version` reads the Ping payload's `daemon_version`, which Obey
+  sends, and falls back to `version`. Go reads only `version`, so its
+  `DaemonStatus.Version` is empty against Obey 0.13.0. This is a deliberate fix.
 - `DaemonStatus.raw` is the bytes of the CLI record that carried the Ping
   response; Go's `DaemonStatus.Raw` is the payload alone.
 - Raw payloads and error details are kept as parsed JSON values, not as the
@@ -60,7 +64,7 @@ transport.
   `Send` and `CreateSession`. Python raises `ObeyError`; the identity the
   daemon reported is on the error (`turn_id`, `session`, `idempotency_key`),
   so `client.open_turn(TurnRef(...))` recovers it.
-- `Approval.raw` holds the parsed pending approval object; Go keeps its bytes.
+- `Approval.raw` and `Timer.raw` hold the parsed object; Go keeps its bytes.
   When one approval or a cancel snapshot is rejected, `raw_record` is that
   object re-encoded as compact JSON, not the CLI's original bytes.
 - Discovery results carry the catalog metadata (`schema`, `version`,

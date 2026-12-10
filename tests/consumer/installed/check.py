@@ -27,9 +27,10 @@ from enum import Enum
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.metadata import version
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 from obey import (
+    ApprovalDecision,
     AsyncClient,
     Capabilities,
     CheckState,
@@ -41,6 +42,7 @@ from obey import (
     Session,
     SessionRef,
     StreamFidelity,
+    Timer,
     ToolPolicy,
     TurnStatus,
 )
@@ -51,6 +53,8 @@ PROVIDER = "fixture-openai"
 MODEL = "fixture-model"
 RUNTIME = Path("/demo/runtime")
 CALL = 30.0
+TIMER_OWNER = "sdk-installed:main"
+TIMER_PROMPT = "installed fixture timer prompt"
 
 
 class CheckFailed(Exception):
@@ -67,6 +71,7 @@ class Report:
     success: bool = False
     error: str = ""
     obey_version: str = ""
+    status_version: str = ""
     sdk_version: str = ""
     protocols: dict[str, Any] = field(default_factory=dict)
     daemon_features: dict[str, bool] = field(default_factory=dict)
@@ -82,17 +87,40 @@ class Report:
     session_ids_after: list[str] = field(default_factory=list)
     async_matches_sync: bool = False
     history: dict[str, Any] = field(default_factory=dict)
+    timers: str = "not_tested"
+    timer_detail: dict[str, Any] = field(default_factory=dict)
+    approve: str = "not_tested"
+    approval: dict[str, Any] = field(default_factory=dict)
+    cancel: str = "not_tested"
+    cancel_status: str = ""
     provider_requests: int = 0
     daemon_unavailable_code: str = ""
     no_auto_start: bool = False
 
 
+@dataclass
+class Plan:
+    """How the fixture answers one chat request: a tool call, or the fixed answer.
+
+    With ``hold`` set it signals ``arrived`` and waits for ``hold`` first, so a
+    turn stays running until the check releases it.
+    """
+
+    tool: str = ""
+    arguments: dict[str, Any] = field(default_factory=dict)
+    hold: threading.Event | None = None
+    arrived: threading.Event = field(default_factory=threading.Event)
+
+
 class Fixture(BaseHTTPRequestHandler):
-    """An OpenAI-compatible endpoint that streams one fixed answer."""
+    """An OpenAI-compatible endpoint that streams scripted plans, then one fixed answer."""
 
     lock = threading.Lock()
     requests = 0
     catalog_requests = 0
+    tool_calls = 0
+    plans: ClassVar[list[Plan]] = []
+    tool_results: ClassVar[list[str]] = []
 
     def log_message(self, format: str, *args: Any) -> None:
         return
@@ -125,12 +153,33 @@ class Fixture(BaseHTTPRequestHandler):
         ):
             self.send_error(400, "invalid fixture request")
             return
+        messages = request["messages"]
         with Fixture.lock:
             Fixture.requests += 1
+            plan = Fixture.plans.pop(0) if Fixture.plans else Plan()
+            call_id = ""
+            last = messages[-1] if isinstance(messages, list) else None
+            if isinstance(last, dict) and last.get("role") == "tool":
+                Fixture.tool_results.append(str(last.get("content")))
+            if plan.tool:
+                Fixture.tool_calls += 1
+                # Obey refuses a call ID it has already recorded for the session.
+                call_id = f"call_fixture_{Fixture.tool_calls}"
+        if plan.hold is not None:
+            plan.arrived.set()
+            plan.hold.wait(CALL)
+        if plan.tool:
+            call = {"name": plan.tool, "arguments": json.dumps(plan.arguments)}
+            tool_call = {"index": 0, "id": call_id, "type": "function", "function": call}
+            deltas: list[dict[str, Any]] = [{"role": "assistant", "tool_calls": [tool_call]}, {}]
+            finish = "tool_calls"
+        else:
+            deltas = [{"role": "assistant"}, {"content": ANSWER}, {}]
+            finish = "stop"
         frames = []
-        deltas: list[dict[str, str]] = [{"role": "assistant"}, {"content": ANSWER}, {}]
         for i, delta in enumerate(deltas):
-            choice = {"index": 0, "delta": delta, "finish_reason": "stop" if i == 2 else None}
+            last_frame = i == len(deltas) - 1
+            choice = {"index": 0, "delta": delta, "finish_reason": finish if last_frame else None}
             chunk = {
                 "id": "fixture-completion",
                 "object": "chat.completion.chunk",
@@ -140,7 +189,27 @@ class Fixture(BaseHTTPRequestHandler):
             }
             frames.append("data: " + json.dumps(chunk) + "\n\n")
         frames.append("data: [DONE]\n\n")
-        self.reply(200, "text/event-stream", "".join(frames))
+        try:
+            self.reply(200, "text/event-stream", "".join(frames))
+        except OSError:
+            # A cancelled turn closes its request before the held reply.
+            if plan.hold is None:
+                raise
+
+    @staticmethod
+    def script(*plans: Plan) -> None:
+        with Fixture.lock:
+            Fixture.plans.extend(plans)
+
+    @staticmethod
+    def unused() -> int:
+        with Fixture.lock:
+            return len(Fixture.plans)
+
+    @staticmethod
+    def last_tool_result() -> str:
+        with Fixture.lock:
+            return Fixture.tool_results[-1] if Fixture.tool_results else ""
 
     def reply(self, status: int, content_type: str, body: str) -> None:
         data = body.encode()
@@ -575,6 +644,11 @@ def exercise(probe: Probe, report: Report) -> None:
         probe.write("doctor.json", caps.raw)
         status = client.status(timeout=CALL)
         report.daemon_features = dict(status.features)
+        report.status_version = status.version
+        require(
+            status.version != "" and status.version in report.obey_version,
+            f"status version {status.version!r} does not match {report.obey_version!r}",
+        )
         probe.write("status.json", status.raw)
         require(
             status.features.get("chat_surfaces", False),
@@ -620,6 +694,10 @@ def exercise(probe: Probe, report: Report) -> None:
             "unexpected session set after the owned run",
         )
     persistent(probe, caps, report, run.session.camp_id)
+    timers(probe, caps, report)
+    approve(probe, caps, report)
+    cancel(probe, caps, report)
+    require(Fixture.unused() == 0, "a scripted provider plan was never requested")
     report.provider_requests = Fixture.count()
 
 
@@ -676,6 +754,208 @@ def persistent(probe: Probe, caps: Capabilities, report: Report, camp: str) -> N
             raise
     report.persistent = "executed"
     print("Persistent: create, send, wait, same-key dedup, state and stop verified")
+
+
+def owned(
+    probe: Probe, steps: Callable[[Session], None], turns: int, name: str, **options: Any
+) -> None:
+    """Create a session, run ``steps`` against it, stop it and read the stop back."""
+    with probe.client() as client:
+        session = client.create_session(provider=PROVIDER, model=MODEL, timeout=CALL, **options)
+        try:
+            steps(session)
+        except BaseException:
+            stop_quietly(lambda: session.stop(timeout=10))
+            raise
+        session.stop(timeout=CALL)
+    probe.stopped(session.ref, turns, f"{name}-session-info.json")
+
+
+def timers(probe: Probe, caps: Capabilities, report: Report) -> None:
+    if not caps.supports("session_timers", "obey.session.timers", 2):
+        with probe.client() as client:
+            try:
+                client.create_session(
+                    provider=PROVIDER,
+                    model=MODEL,
+                    timer_owner=TIMER_OWNER,
+                    timer_prompts_to_client=True,
+                    timeout=CALL,
+                )
+                raise CheckFailed("unadvertised timer options were accepted")
+            except ObeyError as exc:
+                require(exc.code == "unsupported_protocol", f"timers did not refuse: {exc.code}")
+        report.timers = "unsupported"
+        print("Timers: not advertised; typed unsupported_protocol")
+        return
+    owned(
+        probe,
+        lambda s: timer_steps(probe, s, report),
+        2,
+        "timers",
+        mode="discussion",
+        timer_owner=TIMER_OWNER,
+        timer_prompts_to_client=True,
+    )
+    report.timers = "executed"
+    print(
+        "Timers: model-set timer listed by both clients, cancelled, unknown cancel not_found; "
+        "a 2s prompt timer fired on attach to the client and started no turn"
+    )
+
+
+def timer_steps(probe: Probe, session: Session, report: Report) -> None:
+    Fixture.script(Plan("timer", {"action": "set", "in": "10m", "label": "stretch"}), Plan())
+    require(
+        session.send("set a ten minute timer", timeout=CALL).wait(timeout=60).text == ANSWER,
+        "timer turn did not finish with the fixture answer",
+    )
+    pending = session.timers(timeout=CALL)
+    require(
+        len(pending) == 1
+        and pending[0].label == "stretch"
+        and pending[0].length == timedelta(minutes=10)
+        and not pending[0].has_prompt
+        and pending[0].due_at > datetime.now(pending[0].due_at.tzinfo),
+        f"timers() did not list the model's timer: {pending}",
+    )
+    probe.write("timers.json", pending)
+    listed = asyncio.run(async_timers(probe, session.ref))
+    require(listed == pending, "AsyncSession.timers disagrees with Session.timers")
+    timer_id = pending[0].timer_id
+    cancelled = session.cancel_timer(timer_id, timeout=CALL)
+    require(
+        cancelled.timer_id == timer_id and cancelled.label == "stretch",
+        "cancel_timer did not return the cancelled timer",
+    )
+    require(session.timers(timeout=CALL) == [], "a cancelled timer is still pending")
+    try:
+        session.cancel_timer(timer_id, timeout=CALL)
+        raise CheckFailed("cancelling a cancelled timer succeeded")
+    except ObeyError as exc:
+        require(exc.code == "not_found", f"unknown timer cancel was not not_found: {exc.code}")
+        unknown = exc.code
+    with session.attach(timeout=CALL) as stream:
+        require(any(e.kind == EventKind.MARKER for e in stream), "attach never reached its marker")
+        prompt_timer = {"action": "set", "in": "2s", "label": "soon", "prompt": TIMER_PROMPT}
+        Fixture.script(Plan("timer", prompt_timer), Plan())
+        sent = time.monotonic()
+        require(
+            session.send("set a short timer", timeout=CALL).wait(timeout=60).text == ANSWER,
+            "prompt timer turn did not finish with the fixture answer",
+        )
+        armed = session.timers(timeout=CALL)
+        require(
+            len(armed) == 1 and armed[0].label == "soon" and armed[0].has_prompt,
+            f"timers() did not list the prompt timer: {armed}",
+        )
+        before = Fixture.count()
+        fired = next((e for e in stream if e.kind == EventKind.TIMER_FIRED), None)
+        waited = time.monotonic() - sent
+    event = fired.timer_fired if fired is not None else None
+    require(fired is not None and event is not None, "timer_fired never arrived")
+    assert fired is not None
+    assert event is not None
+    require(
+        event.timer_id == armed[0].timer_id
+        and event.label == "soon"
+        and event.prompt == TIMER_PROMPT
+        and fired.turn_id == "",
+        f"timer_fired projection mismatch: {event}",
+    )
+    require(session.timers(timeout=CALL) == [], "a fired timer is still pending")
+    require(Fixture.count() == before, "a client-delivered timer prompt reached the provider")
+    probe.write("timer-fired.json", fired.raw_record)
+    report.timer_detail = {
+        "listed": len(pending),
+        "unknown_cancel_code": unknown,
+        "fired_after_seconds": round(waited, 1),
+        "fired_prompt": event.prompt,
+    }
+
+
+async def async_timers(probe: Probe, ref: SessionRef) -> list[Timer]:
+    async with AsyncClient(
+        probe.binary,
+        camp=probe.camp,
+        cwd=probe.workdir,
+        socket=str(probe.socket),
+        env={"OBEY_CONFIG": str(probe.config)},
+    ) as client:
+        session = await client.open_session(ref, timeout=CALL)
+        return await session.timers(timeout=CALL)
+
+
+def approve(probe: Probe, caps: Capabilities, report: Report) -> None:
+    if not caps.supports("session_approve", "obey.session.approve", 1):
+        report.approve = "unsupported"
+        print("Approve: not advertised; skipped")
+        return
+    owned(probe, lambda s: approve_steps(s, report), 1, "approve", mode="supervised")
+    report.approve = "executed"
+    print("Approve: supervised tool call held for approval, approved, then ran once")
+
+
+def approve_steps(session: Session, report: Report) -> None:
+    arguments = {"args": ["__manifest"]}
+    Fixture.script(Plan("camp_command", arguments), Plan())
+    before = Fixture.count()
+    turn = session.send("list the permitted camp commands", timeout=CALL)
+    deadline = time.monotonic() + CALL
+    pending = session.pending_approvals(timeout=CALL)
+    while not pending and time.monotonic() < deadline:
+        time.sleep(0.1)
+        pending = session.pending_approvals(timeout=CALL)
+    require(len(pending) == 1, f"expected one pending approval: {pending}")
+    request = pending[0]
+    require(
+        request.call_id.startswith("call_fixture_")
+        and request.tool_name == "camp_command"
+        and json.loads(request.arguments) == arguments,
+        f"pending approval does not match the scripted call: {request}",
+    )
+    require(Fixture.count() == before + 1, "the tool ran before it was approved")
+    session.respond_approval(ApprovalDecision(call_id=request.call_id, approve=True), timeout=CALL)
+    require(turn.wait(timeout=60).text == ANSWER, "approved turn did not finish")
+    require(
+        Fixture.count() == before + 2 and '"cli":"camp"' in Fixture.last_tool_result(),
+        "the approved tool result did not reach the provider",
+    )
+    require(session.pending_approvals(timeout=CALL) == [], "approval still pending")
+    report.approval = {"call_id": request.call_id, "tool_name": request.tool_name}
+
+
+def cancel(probe: Probe, caps: Capabilities, report: Report) -> None:
+    advertised = caps.supports("turn_cancel", "obey.turn.cancel", 1)
+    if not (advertised and report.daemon_features.get("cancel_turn")):
+        report.cancel = "unsupported"
+        print("Cancel: not advertised; skipped")
+        return
+    owned(probe, lambda s: cancel_steps(s, report), 1, "cancel", mode="discussion")
+    report.cancel = "executed"
+    print("Cancel: running turn cancelled; wait reports canceled; state CANCELLED")
+
+
+def cancel_steps(session: Session, report: Report) -> None:
+    release = threading.Event()
+    plan = Plan(hold=release)
+    Fixture.script(plan)
+    try:
+        turn = session.send("a turn the provider holds open", timeout=CALL)
+        require(plan.arrived.wait(CALL), "the held provider request never arrived")
+        require(turn.state(timeout=CALL).status == TurnStatus.RUNNING, "held turn not running")
+        result = turn.cancel(timeout=CALL)
+    finally:
+        release.set()
+    require(result.status == TurnStatus.CANCELLED, f"cancel disposition: {result.status}")
+    try:
+        turn.wait(timeout=CALL)
+        raise CheckFailed("wait on a cancelled turn succeeded")
+    except ObeyError as exc:
+        require(exc.code == "canceled", f"wait on a cancelled turn: {exc.code}")
+    state = turn.state(timeout=CALL)
+    require(state.status == TurnStatus.CANCELLED, f"cancelled turn state: {state.status}")
+    report.cancel_status = str(state.status)
 
 
 def stop_quietly(stop: Callable[[], None]) -> None:

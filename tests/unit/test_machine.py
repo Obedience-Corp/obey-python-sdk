@@ -92,6 +92,51 @@ def test_status_projection_rejects_wrong_types(payload: Any) -> None:
     assert caught.value.code == "protocol_error"
 
 
+# The status record Obey 0.13.0 printed in the installed lane, verbatim.
+OBEY_0_13_STATUS = (
+    b'{"protocol":"obey.daemon.status","version":1,"type":"event",'
+    b'"payload_type":"local.v1.PingResponse","payload":{"daemon_version":"0.13.0",'
+    b'"hostname":"9b3e64efb5cb","campaigns_watched":6,"capabilities":{"chat_surfaces":true,'
+    b'"turn_identity":true,"cancel_turn":true,"prompt_queue":true,"native_tools":true,'
+    b'"mcp_management":true,"compaction":true,"plan_state":true,"cost_reporting":true,'
+    b'"durable_turns":true,"multimodal_prompt":true,"send_acceptance":true,'
+    b'"per_turn_model":true,"watch_activity_mode":true,"provider_metadata":true,'
+    b'"chain_control":true,"session_jobs":true},'
+    b'"hub_status":"HUB_CONNECTION_STATUS_DISCONNECTED"}}'
+)
+
+
+def test_status_reads_daemon_version_from_the_0_13_record() -> None:
+    collector = MachineCollector("obey.daemon.status", TurnRef("", "", ""))
+    collector.add(OBEY_0_13_STATUS)
+    collector.add(raw(TERMINAL))
+    assert collector.finish(0) is None
+    status = decode_status(collector.records[0])
+    assert (status.version, status.hostname) == ("0.13.0", "9b3e64efb5cb")
+    assert len(status.features) == 17
+    assert all(status.features.values())
+    assert status.raw == OBEY_0_13_STATUS
+
+
+@pytest.mark.parametrize(
+    ("payload", "version"),
+    [
+        ({"daemon_version": "0.13.0", "version": "1.2.3"}, "0.13.0"),
+        ({"daemon_version": "", "version": "1.2.3"}, "1.2.3"),
+        ({"version": "1.2.3"}, "1.2.3"),
+        ({}, ""),
+    ],
+)
+def test_status_falls_back_to_version(payload: dict[str, Any], version: str) -> None:
+    assert decode_status(Envelope(payload=payload)).version == version
+
+
+def test_status_daemon_version_must_be_a_string() -> None:
+    with pytest.raises(CoreError) as caught:
+        decode_status(Envelope(payload={"daemon_version": 13}))
+    assert caught.value.code == "protocol_error"
+
+
 def test_status_projection_needs_the_ping_record() -> None:
     with pytest.raises(CoreError):
         decode_status(None)

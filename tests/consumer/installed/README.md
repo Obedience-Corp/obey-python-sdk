@@ -25,6 +25,10 @@ The check covers:
 - persistent create, send, wait, same-key deduplication, state, transcript,
   pending approvals, attach, observe and stop when advertised, and a safe
   refusal otherwise
+- session timers: list on both clients, cancel, `not_found`, and a 2 second
+  prompt timer delivered to the client as a `timer_fired` event
+- a supervised tool call approved through `respond_approval`
+- a held turn cancelled through `turn.cancel`
 - a typed failure without automatic daemon startup after its own daemon stops
 
 `FESTIVAL_VERSION` selects the bootstrap version (`latest` by default).

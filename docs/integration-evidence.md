@@ -12,7 +12,8 @@ bootstrap, the same receipt checks and the same daemon fixture.
    else. It is a local candidate, not a published release.
    `tests/consumer/installed/selftest.py` then checks the loopback provider and
    the daemon shutdown handling, as Go's `main_test.go` and
-   `lifecycle_process_test.go` do.
+   `lifecycle_process_test.go` do, plus the fixture's scripted tool calls and
+   held requests.
 2. **Installs Obey.** Released Festival installs stable Obey from its verified
    official marketplace. This runs in a disposable, non-root Docker container.
 3. **Records evidence.** The installer receipts, marketplace verification,
@@ -23,12 +24,15 @@ bootstrap, the same receipt checks and the same daemon fixture.
    and the standard library. It owns a foreground daemon with an isolated
    configuration and a fixture camp. The only provider is an OpenAI-compatible
    loopback fixture with a dummy key, so the lane needs no credentials, private
-   checkout or paid inference.
+   checkout or paid inference. The fixture answers with the fixed text by
+   default; a step can script a tool call with a fresh call ID, or hold a
+   request open until the check releases it.
 
 The check asserts the following, in order:
 
 - **Capabilities and status.** `capabilities()` returns a valid doctor document
-  and `status()` reports the daemon features.
+  and `status()` reports the daemon features. `status().version` is not empty
+  and matches `obey version`.
 - **Discovery:**
   - `providers()` returns the daemon-owned route without contacting the provider.
   - `models()` keeps the raw model ID and leaves capabilities unknown.
@@ -60,6 +64,25 @@ The check asserts the following, in order:
 - **Persistent sessions, when not advertised.** The lane requires a typed
   `unsupported_protocol` refusal with no change to the session set or the
   provider request count.
+- **Session timers, when `session_timers` v2 is advertised.** A session is
+  created with `timer_owner` and `timer_prompts_to_client`:
+  - The fixture scripts the model's `timer` tool to set a 10 minute timer.
+    `timers()` lists it on `Client` and `AsyncClient` alike.
+  - `cancel_timer` returns it, `timers()` is then empty, and cancelling it
+    again fails with `not_found`.
+  - With `attach` open past its marker, the model sets a 2 second timer with a
+    prompt. A `timer_fired` event with no turn arrives about 2 seconds later
+    and carries the prompt. No provider request follows, `timers()` is empty,
+    and the stopped session's readback shows two turns.
+  - When not advertised, timer options fail with `unsupported_protocol`.
+- **Approve, when advertised.** In a supervised session the fixture scripts a
+  `camp_command` call. The call waits in `pending_approvals()` with its scripted
+  call ID and arguments, and no further provider request is made. After
+  `respond_approval` approves it, the turn finishes, the provider receives the
+  tool's result, and nothing is left pending.
+- **Cancel, when advertised.** The fixture holds the turn's provider request
+  open. `turn.cancel()` reports `TURN_CANCELLED`, `wait` fails with `canceled`,
+  and `state` reports the turn cancelled.
 - **After the daemon stops:**
   - Discovery fails with `daemon_unavailable`.
   - A prompt fails with a typed error and no invented session.

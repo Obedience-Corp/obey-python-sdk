@@ -33,6 +33,7 @@ from obey._types import (
     QueuedTurn,
     SessionRef,
     Terminal,
+    Timer,
     TimerFired,
     ToolCall,
     ToolResult,
@@ -258,6 +259,31 @@ def marker_projection(raw: Any, scope: SessionRef) -> AttachMarker:
     else:
         approvals = [approval_projection(item, scope) for item in requests]
     return replace(marker, pending_approvals=tuple(approvals))
+
+
+def timer_projection(raw: Any) -> Timer:
+    """Go ``decodeTimer``: one ``localv1.SessionTimer`` in protojson."""
+    t = payload_object(raw)
+    timer_id, label, due = j.string(t, "timer_id"), j.string(t, "label"), j.string(t, "due_at")
+    length, every = j.integer(t, "length_ms"), j.integer(t, "every_ms")
+    has_prompt = j.boolean(t, "has_prompt")
+    repeats = j.number(t, "repeats_left")
+    if timer_id == "":
+        raise _payload_error("timer lacks its ID")
+    try:
+        due_at = parse_rfc3339(due, "timer due time")
+    except CoreError as exc:
+        raise _payload_error("timer due time is not RFC 3339") from exc
+    return Timer(
+        timer_id,
+        label,
+        due_at,
+        timedelta(milliseconds=length),
+        has_prompt,
+        timedelta(milliseconds=every),
+        repeats,
+        raw,
+    )
 
 
 def timer_fired_projection(raw: Any) -> TimerFired:
