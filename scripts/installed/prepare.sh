@@ -22,7 +22,7 @@ case "$packages" in
  *) echo "unexpected consumer dependencies: $packages" >&2; exit 1 ;;
 esac
 cp /sdk/tests/consumer/installed/check.py /sdk/tests/consumer/installed/selftest.py /demo/check/
-/demo/venv/bin/python -I -W error /demo/check/selftest.py
+/demo/venv/bin/python -E -s -W error /demo/check/selftest.py
 printf '%s\n' "revision=$SDK_SOURCE_REVISION" "dirty=$SDK_SOURCE_DIRTY" > /evidence/sdk-source.txt
 basename /demo/build/dist/*.whl > /evidence/sdk-wheel.txt
 sha256sum /demo/build/dist/*.whl | cut -d' ' -f1 >> /evidence/sdk-wheel.txt
