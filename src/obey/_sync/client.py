@@ -164,10 +164,6 @@ class Client:
             limits=limits,
         )
 
-    @property
-    def binary(self) -> str:
-        return self._binary
-
     def close(self) -> None:
         """Idempotent. Ends this client's children and rejects new operations."""
         with self._lock:

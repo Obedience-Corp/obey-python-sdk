@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import signal
 import threading
 import time
 from pathlib import Path
@@ -29,6 +30,7 @@ from obey._core.result import Outcome, ResultBuilder
 from obey._sync.process import Canceled, Process, Runner
 
 FAST = Limits(shutdown_grace=2.0)
+LIVE = {"chat_surfaces": True, "durable_turns": True, "turn_identity": True}
 ROUTE: dict[str, Any] = {"provider": "p", "model": "m"}
 
 
@@ -103,6 +105,38 @@ def test_constructor_rejects_missing_and_non_executable_binaries(fake: Fake) -> 
     with pytest.raises(ObeyError) as negative:
         Client(str(fake.binary), limits=Limits(event_queue_size=-1))
     assert negative.value.code == "invalid_options"
+
+
+def test_from_path_finds_obey_on_path(fake: Fake, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PATH", f"{fake.root}{os.pathsep}{os.environ['PATH']}")
+    with Client.from_path(env=fake.env()) as client:
+        assert client.run_prompt("hi", **ROUTE).text == "Done"
+
+
+def test_zero_timeout_refuses_without_spawning(fake: Fake) -> None:
+    with pytest.raises(ObeyTimeoutError) as caught:
+        fake.client().run_prompt("hi", timeout=0, **ROUTE)
+    assert caught.value.code == "timeout"
+    assert fake.calls() == []
+
+
+def test_exec_failure_after_construction_is_command_error(fake: Fake) -> None:
+    client = fake.client()
+    fake.binary.chmod(0o644)
+    with pytest.raises(ObeyError) as caught:
+        client.run_prompt("hi", **ROUTE)
+    assert caught.value.code == "command_error"
+    assert caught.value.operation == "start"
+    assert fake.calls() == []
+
+
+def test_ignored_sigchld_does_not_hang(fake: Fake) -> None:
+    previous = signal.signal(signal.SIGCHLD, signal.SIG_IGN)
+    try:
+        result = fake.client().run_prompt("hi", **ROUTE)
+    finally:
+        signal.signal(signal.SIGCHLD, previous)
+    assert result.text == "Done"
 
 
 def test_closed_client_refuses_without_spawning(fake: Fake) -> None:
@@ -199,6 +233,15 @@ def test_missing_daemon_feature_selects_v1(fake: Fake) -> None:
         assert stream.fidelity is StreamFidelity.FINAL_ONLY
         stream.result()
     assert "--protocol-version" not in fake.calls()[2]["argv"]
+
+
+def test_send_acceptance_makes_the_receipt_mandatory(fake: Fake) -> None:
+    result = live_client(fake, SDK_MODE="v2-no-receipt").run_prompt("hi", **ROUTE)
+    assert result.text == "Done"
+    strict = live_client(fake, {**LIVE, "send_acceptance": True}, SDK_MODE="v2-no-receipt")
+    with pytest.raises(ObeyError) as caught:
+        strict.run_prompt("hi", **ROUTE)
+    assert caught.value.code == "protocol_error"
 
 
 def test_require_live_events_refuses_before_run(fake: Fake) -> None:
@@ -335,9 +378,10 @@ def test_records_after_a_protocol_failure_are_not_applied(fake: Fake) -> None:
 
 def test_timeout_mid_run(fake: Fake) -> None:
     client = fake.client(env={"SDK_MODE": "block"}, limits=FAST)
+    client.capabilities()
     started = time.monotonic()
     with pytest.raises(ObeyTimeoutError) as caught:
-        client.run_prompt("hi", timeout=0.5, **ROUTE)
+        client.run_prompt("hi", timeout=1.5, **ROUTE)
     elapsed = time.monotonic() - started
     error = caught.value
     assert isinstance(error, TimeoutError)
@@ -346,12 +390,13 @@ def test_timeout_mid_run(fake: Fake) -> None:
     assert error.session.session_id == "s1"
     assert error.partial is not None
     assert error.exit_code == 7
-    assert elapsed < 0.5 + FAST.shutdown_grace
+    assert 1.5 <= elapsed < 1.5 + FAST.shutdown_grace
 
 
 def test_timeout_while_iterating(fake: Fake) -> None:
     client = fake.client(env={"SDK_MODE": "block"}, limits=FAST)
-    with client.stream_prompt("hi", timeout=0.3, **ROUTE) as stream:
+    client.capabilities()
+    with client.stream_prompt("hi", timeout=1.5, **ROUTE) as stream:
         first = next(stream)
         assert first.kind is EventKind.SESSION_CREATED
         with pytest.raises(ObeyTimeoutError):
@@ -364,11 +409,12 @@ def test_timeout_while_iterating(fake: Fake) -> None:
 def test_child_ignoring_sigterm_is_killed_after_grace(fake: Fake) -> None:
     grace = 0.5
     client = fake.client(env={"SDK_MODE": "ignore-term"}, limits=Limits(shutdown_grace=grace))
+    client.capabilities()
     started = time.monotonic()
     with pytest.raises(ObeyTimeoutError) as caught:
-        client.run_prompt("hi", timeout=0.2, **ROUTE)
+        client.run_prompt("hi", timeout=1.5, **ROUTE)
     elapsed = time.monotonic() - started
-    assert elapsed >= 0.2 + grace
+    assert elapsed >= 1.5 + grace
     assert caught.value.exit_code == -1
     assert caught.value.partial is not None
     assert caught.value.partial.cleanup is CleanupDisposition.UNKNOWN

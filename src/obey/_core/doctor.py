@@ -10,7 +10,7 @@ _CODE = "unsupported_protocol"
 
 
 def decode_capabilities(data: bytes) -> Capabilities:
-    """Decode ``obey doctor --json --capabilities-only`` output.
+    """Decode an ``obey doctor --json`` capability document.
 
     Every failure is ``unsupported_protocol``: a CLI that cannot produce a valid
     capability document cannot be used for any machine protocol. A valid

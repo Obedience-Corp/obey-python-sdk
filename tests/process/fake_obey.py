@@ -8,7 +8,8 @@ SDK_FEATURES     JSON object of daemon features for ``status`` (default: all liv
 SDK_STATUS_MODE  ``garbage`` prints an invalid record
 SDK_MODE         run behavior: ``fixture:<name>`` (default ``fixture:v1_success``),
                  ``block``, ``ignore-term``, ``flood``, ``oversize``, ``oversize-cleanup``,
-                 ``term-flood``, ``bad-then-good``, ``fragment``, ``stderr``
+                 ``term-flood``, ``bad-then-good``, ``v2-no-receipt``, ``fragment``,
+                 ``stderr``
 """
 
 from __future__ import annotations
@@ -143,6 +144,11 @@ def run(mode: str) -> int:
         out(
             b"".join((r if isinstance(r, str) else json.dumps(r)).encode() + b"\n" for r in records)
         )
+        return 0
+    if mode == "v2-no-receipt":
+        for record in fixture("v2_completed")["records"]:
+            if "accepted" not in record.get("payload", {}):
+                emit(record)
         return 0
     if mode == "fragment":
         blob = b"".join(

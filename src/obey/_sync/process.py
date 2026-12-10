@@ -413,7 +413,9 @@ class Process:
     def _reap(self) -> int:
         if _POSIX and hasattr(os, "waitid"):
             # Observe exit without reaping, so the watcher never signals a reused PID.
-            os.waitid(os.P_PID, self._popen.pid, os.WEXITED | os.WNOWAIT)
+            # ChildProcessError: the host ignores SIGCHLD or reaped the child itself.
+            with contextlib.suppress(ChildProcessError):
+                os.waitid(os.P_PID, self._popen.pid, os.WEXITED | os.WNOWAIT)
             with self._signal_lock:
                 self._exited = True
             code = self._popen.wait()
@@ -424,6 +426,21 @@ class Process:
         return -1 if code < 0 else code
 
     def _run(self) -> None:
+        read_error: BaseException | None = None
+        exit_code = -1
+        try:
+            read_error = self._read_stdout()
+            # The sole waiter runs after the stdout reader. Cancellation releases a
+            # blocked consumer; the watcher bounds a child that ignores SIGTERM.
+            self._stderr_thread.join()
+            exit_code = self._reap()
+        except BaseException as exc:
+            read_error = read_error or exc
+            raise
+        finally:
+            self._publish(exit_code, read_error)
+
+    def _read_stdout(self) -> BaseException | None:
         stdout = self._popen.stdout
         assert stdout is not None
         fd = stdout.fileno()
@@ -445,24 +462,22 @@ class Process:
             read_error = exc
         if read_error is not None:
             self.cancel(read_error)
-            try:
+            with contextlib.suppress(OSError):
                 while self._read(fd):
                     pass
-            except OSError:
-                pass
-        # The sole waiter runs after the stdout reader. Cancellation releases a
-        # blocked consumer; the watcher bounds a child that ignores SIGTERM.
-        self._stderr_thread.join()
-        exit_code = self._reap()
+        return read_error
+
+    def _publish(self, exit_code: int, read_error: BaseException | None) -> None:
         with self._cond:
             self._reaped = True
             self._cond.notify_all()
         self._watcher.join()
         if self._stdin_thread is not None:
             self._stdin_thread.join()
-        stdout.close()
-        if self._popen.stderr is not None:
-            self._popen.stderr.close()
+        self._stderr_thread.join()
+        for pipe in (self._popen.stdout, self._popen.stderr):
+            if pipe is not None:
+                pipe.close()
         if _POSIX:
             os.close(self._wake_r)
             os.close(self._wake_w)

@@ -20,4 +20,4 @@ docker run --init --rm --read-only --network=none \
  -e HOME=/tmp/sdk-home -e TMPDIR=/tmp/scratch -e PYTHONPYCACHEPREFIX=/tmp/pycache \
  -e PYTHONPATH=/workspace/src -e OBEY_SDK_TEST_CONTAINER=1 \
  -v "$PWD:/workspace:ro" -w /workspace \
- "$image" bash -c 'set -e; mkdir -p "$HOME" "$TMPDIR"; exec python -m pytest -p no:cacheprovider -W error::ResourceWarning -W error::pytest.PytestUnraisableExceptionWarning -W error::pytest.PytestUnhandledThreadExceptionWarning tests/process "$@"' sdk "$@"
+ "$image" bash -c 'set -e; mkdir -p "$HOME" "$TMPDIR"; exec timeout -k 10 600 python -m pytest -p no:cacheprovider -W error::ResourceWarning -W error::pytest.PytestUnraisableExceptionWarning -W error::pytest.PytestUnhandledThreadExceptionWarning tests/process "$@"' sdk "$@"
