@@ -281,9 +281,13 @@ same contract.
 
 Requires [uv](https://docs.astral.sh/uv/) and [just](https://just.systems/).
 `just --list` shows the recipes: `build`, `lint`, `test unit`,
-`test conformance`, `test process`, `test consumer` and `conformance check`.
+`test conformance`, `test process`, `test consumer`, `test installed` and
+`conformance check`.
 `test process` runs the subprocess tests for both clients against a fake
 `obey` in a disposable Docker container with the source mounted read-only.
 `test consumer` builds the wheel in that container without network access,
 installs it into a fresh virtual environment, type checks a standalone consumer
 in strict mode and runs it against the fake `obey`.
+`test installed` installs the public Obey release with released Festival in a
+disposable container and runs the SDK against a real daemon with a loopback
+provider; see [integration evidence](docs/integration-evidence.md).
