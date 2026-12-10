@@ -15,3 +15,7 @@ process *args:
 # Build the wheel, install it offline into a fresh venv in a container, type check and run a consumer.
 consumer:
     bash scripts/test-container.sh consumer
+
+# Candidate SDK against the public Obey release installed by released Festival, in a disposable container.
+installed:
+    bash scripts/test-installed.sh
