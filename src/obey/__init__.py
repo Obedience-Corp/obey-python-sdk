@@ -1,6 +1,83 @@
 """Python client for the Obey daemon, through the installed ``obey`` CLI.
 
-Pre-release. No client API is available yet.
+Pre-release. The sync ``Client`` covers capabilities, status and one-shot
+prompts. Sessions, discovery and ``AsyncClient`` are not implemented yet.
 """
 
-__all__: list[str] = []
+from obey._sync.client import Client
+from obey._sync.stream import RunStream
+from obey._types import (
+    Acceptance,
+    ActivityHistoryEvent,
+    ActivityHistoryPage,
+    Approval,
+    AttachMarker,
+    Capabilities,
+    CleanupDisposition,
+    Completion,
+    DaemonStatus,
+    Diagnostic,
+    Event,
+    EventKind,
+    Limits,
+    MessageDelta,
+    ProtocolSupport,
+    ProtocolVersion,
+    QueuedTurn,
+    Result,
+    RunOptions,
+    SessionOptions,
+    SessionRef,
+    StreamFidelity,
+    Terminal,
+    TimerFired,
+    ToolCall,
+    ToolResult,
+    TranscriptEntry,
+    TranscriptPage,
+    TurnRef,
+    TurnState,
+    TurnStatus,
+    Usage,
+)
+from obey.errors import ObeyCanceledError, ObeyError, ObeyTimeoutError
+
+__all__ = [
+    "Acceptance",
+    "ActivityHistoryEvent",
+    "ActivityHistoryPage",
+    "Approval",
+    "AttachMarker",
+    "Capabilities",
+    "CleanupDisposition",
+    "Client",
+    "Completion",
+    "DaemonStatus",
+    "Diagnostic",
+    "Event",
+    "EventKind",
+    "Limits",
+    "MessageDelta",
+    "ObeyCanceledError",
+    "ObeyError",
+    "ObeyTimeoutError",
+    "ProtocolSupport",
+    "ProtocolVersion",
+    "QueuedTurn",
+    "Result",
+    "RunOptions",
+    "RunStream",
+    "SessionOptions",
+    "SessionRef",
+    "StreamFidelity",
+    "Terminal",
+    "TimerFired",
+    "ToolCall",
+    "ToolResult",
+    "TranscriptEntry",
+    "TranscriptPage",
+    "TurnRef",
+    "TurnState",
+    "TurnStatus",
+    "Usage",
+]

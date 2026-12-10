@@ -1,0 +1,85 @@
+"""Process lane fixtures. These tests create files and processes, so they run
+only inside the disposable container started by ``just test process``.
+"""
+
+from __future__ import annotations
+
+import os
+import signal
+import sys
+import threading
+from collections.abc import Iterator
+from pathlib import Path
+from types import FrameType
+
+import pytest
+
+if os.environ.get("OBEY_SDK_TEST_CONTAINER") != "1":
+    raise pytest.UsageError("process tests run only in the container: just test process")
+
+from support import FAKE, Fake
+
+
+def _children() -> list[str]:
+    me = str(os.getpid())
+    found = []
+    for entry in Path("/proc").iterdir():
+        if not entry.name.isdigit():
+            continue
+        try:
+            stat = (entry / "stat").read_text()
+        except OSError:
+            continue
+        fields = stat[stat.rindex(")") + 2 :].split()
+        if fields[1] == me:
+            found.append(f"{entry.name} {stat[: stat.rindex(')') + 1]}")
+    return found
+
+
+def _fds() -> set[str]:
+    found = set()
+    for entry in Path("/proc/self/fd").iterdir():
+        try:
+            target = os.readlink(entry)
+        except OSError:
+            continue
+        if target.startswith(("pipe:", "anon_inode:")):
+            found.add(f"{entry.name} {target}")
+    return found
+
+
+def _expired(_signum: int, _frame: FrameType | None) -> None:
+    raise TimeoutError("test exceeded 30 seconds")
+
+
+@pytest.fixture(autouse=True)
+def hard_limit() -> Iterator[None]:
+    previous = signal.signal(signal.SIGALRM, _expired)
+    signal.alarm(30)
+    yield
+    signal.alarm(0)
+    signal.signal(signal.SIGALRM, previous)
+
+
+@pytest.fixture(autouse=True)
+def leak_check(hard_limit: None) -> Iterator[None]:
+    threads = set(threading.enumerate())
+    fds = _fds()
+    yield
+    # No grace here: every SDK path joins its threads and reaps its child before returning.
+    assert _children() == [], "child process left behind"
+    assert set(threading.enumerate()) - threads == set(), "thread left behind"
+    assert _fds() - fds == set(), "pipe left open"
+
+
+@pytest.fixture
+def fake(leak_check: None, tmp_path: Path) -> Iterator[Fake]:
+    binary = tmp_path / "obey"
+    binary.write_text(
+        f"#!{sys.executable}\nimport runpy\nrunpy.run_path({str(FAKE)!r}, run_name='__main__')\n"
+    )
+    binary.chmod(0o755)
+    fake = Fake(tmp_path)
+    yield fake
+    for client in fake.clients:
+        client.close()

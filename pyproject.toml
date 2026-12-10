@@ -42,11 +42,11 @@ ignore = ["PLR2004", "PLR0911", "PLR0912", "PLR0913", "PLR0915"]
 strict = true
 python_version = "3.11"
 files = ["src", "tests", "scripts"]
-mypy_path = ["src", "scripts"]
+mypy_path = ["src", "scripts", "tests/process"]
 explicit_package_bases = true
 
 [tool.pytest.ini_options]
 addopts = ["-p", "no:cacheprovider", "--strict-markers"]
-testpaths = ["tests"]
+testpaths = ["tests/unit", "tests/conformance"]
 pythonpath = ["scripts"]
 xfail_strict = true
