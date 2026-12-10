@@ -285,9 +285,15 @@ Requires [uv](https://docs.astral.sh/uv/) and [just](https://just.systems/).
 `conformance check`.
 `test process` runs the subprocess tests for both clients against a fake
 `obey` in a disposable Docker container with the source mounted read-only.
-`test consumer` builds the wheel in that container without network access,
-installs it into a fresh virtual environment, type checks a standalone consumer
-in strict mode and runs it against the fake `obey`.
+`test consumer` builds the sdist and wheel in that container without network
+access, checks that both carry the license, installs the wheel into a fresh
+virtual environment, type checks a standalone consumer in strict mode and runs
+it against the fake `obey`.
 `test installed` installs the public Obey release with released Festival in a
 disposable container and runs the SDK against a real daemon with a loopback
 provider; see [integration evidence](docs/integration-evidence.md).
+
+## License
+
+[Apache License 2.0](LICENSE). The license covers this SDK; the Obey daemon is
+distributed separately under its own terms.
