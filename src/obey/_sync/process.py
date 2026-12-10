@@ -25,6 +25,7 @@ from collections import deque
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
+from obey._core._json import go_text
 from obey._core.errors import CoreError
 from obey._core.records import RecordSplitter
 from obey._core.result import Outcome
@@ -484,7 +485,7 @@ class Process:
         with self._cond:
             self._outcome = ProcessOutcome(
                 exit_code=exit_code,
-                stderr_tail=self._tail.decode("utf-8", errors="replace"),
+                stderr_tail=go_text(bytes(self._tail)),
                 cause=self._cause,
                 read_error=read_error,
             )

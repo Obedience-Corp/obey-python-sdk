@@ -15,6 +15,7 @@ Float and exponent forms are always an error; nothing is rounded.
 
 from __future__ import annotations
 
+import codecs
 import json
 import re
 from collections.abc import Mapping
@@ -37,13 +38,50 @@ def _reject_constant(name: str) -> NoReturn:
     raise ValueError(f"non-standard JSON constant {name}")
 
 
+def _replace_one_byte(exc: UnicodeError) -> tuple[str, int]:
+    if not isinstance(exc, UnicodeDecodeError):
+        raise exc
+    return "\ufffd", exc.start + 1
+
+
+# Go's encoding/json replaces each byte of invalid UTF-8 with U+FFFD; Python's
+# "replace" handler emits one U+FFFD per maximal invalid subsequence instead.
+_GO_REPLACE = "obey-go-utf8-replace"
+codecs.register_error(_GO_REPLACE, _replace_one_byte)
+_SURROGATE_ESCAPE = re.compile(r"\\u[dD][89a-fA-F]")
+_LONE_SURROGATE = re.compile("[\ud800-\udfff]")
+
+
+def _scrub(value: Any) -> Any:
+    """Replace lone surrogates (from unpaired ``\\u`` escapes) with U+FFFD, as Go does."""
+    if isinstance(value, str):
+        return _LONE_SURROGATE.sub("\ufffd", value)
+    if isinstance(value, list):
+        return [_scrub(item) for item in value]
+    if isinstance(value, dict):
+        return {_scrub(key): _scrub(item) for key, item in value.items()}
+    return value
+
+
+def go_text(data: bytes) -> str:
+    """Decode bytes as Go does: each invalid UTF-8 byte becomes U+FFFD."""
+    return data.decode("utf-8", errors=_GO_REPLACE)
+
+
 def loads(data: bytes | str, code: str = "protocol_error") -> Any:
-    """Parse one JSON document. NaN and Infinity are rejected, as in Go."""
-    text = data.decode("utf-8", errors="replace") if isinstance(data, bytes) else data
+    """Parse one JSON document. NaN and Infinity are rejected, as in Go.
+
+    Invalid UTF-8 and unpaired surrogate escapes become U+FFFD instead of
+    failing, matching Go's ``encoding/json``. Callers keep the original bytes.
+    """
+    text = go_text(data) if isinstance(data, bytes) else data
     try:
-        return json.loads(text, parse_constant=_reject_constant)
+        value = json.loads(text, parse_constant=_reject_constant)
     except (ValueError, RecursionError) as exc:
         raise CoreError(code, f"invalid JSON: {exc}") from exc
+    if _SURROGATE_ESCAPE.search(text):
+        value = _scrub(value)
+    return value
 
 
 def is_valid(data: bytes | str) -> bool:

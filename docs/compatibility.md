@@ -40,6 +40,8 @@ transport.
 
 - Go's `encoding/json` matches object keys case-insensitively (`"Type"` fills
   `type`). This package matches keys exactly.
+- Invalid UTF-8 and unpaired `\u` surrogate escapes in a record become U+FFFD,
+  one per invalid byte, as in Go. The original bytes stay on `raw_record`.
 - Timestamps are `datetime` values with microsecond precision; Go keeps
   nanoseconds. Digits past the sixth are dropped.
 - After the shutdown grace the Go SDK force-closes the child's pipes. Python

@@ -294,6 +294,15 @@ def test_fragmented_writes_without_trailing_newline(fake: Fake) -> None:
     assert result.usage.cached_tokens == 9007199254740993
 
 
+def test_invalid_utf8_is_replaced_as_in_go(fake: Fake) -> None:
+    client = fake.client(env={"SDK_MODE": "bad-utf8"})
+    with client.stream_prompt("hi", **ROUTE) as stream:
+        events = list(stream)
+        result = stream.result()
+    assert result.text == "Do\ufffdne"
+    assert any(b'"Do\xffne"' in event.raw_record for event in events)
+
+
 def test_stderr_tail_is_bounded(fake: Fake) -> None:
     client = fake.client(env={"SDK_MODE": "stderr"}, limits=Limits(stderr_tail_bytes=100))
     with pytest.raises(ObeyError) as caught:
