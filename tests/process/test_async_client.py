@@ -6,13 +6,14 @@ The scenarios shared with ``Client`` live in test_client.py and run on both.
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import time
 from collections.abc import Callable, Coroutine
 from typing import Any
 
 import pytest
-from support import Fake
+from support import SESSION_FEATURES, Fake, session_doctor
 
 from obey import (
     AsyncClient,
@@ -21,6 +22,8 @@ from obey import (
     Limits,
     ObeyCanceledError,
     ObeyError,
+    SessionRef,
+    TurnRef,
 )
 from obey._async.process import AsyncProcess, AsyncRunner
 from obey._outcome import Canceled, OutputLimit
@@ -211,5 +214,69 @@ def test_shutdown_spool_is_bounded(sync_fake: Fake) -> None:
         assert isinstance(outcome.read_error, OutputLimit)
         assert outcome.output_limit
         await runner.close()
+
+    run(sync_fake, scenario)
+
+
+def session_client(fake: Fake) -> AsyncClient:
+    env = fake.env(
+        SDK_DOCTOR=session_doctor(),
+        SDK_FEATURES=json.dumps(dict.fromkeys(SESSION_FEATURES, True)),
+        SDK_SCRIPT=str(fake.script_path),
+    )
+    return AsyncClient(str(fake.binary), env=env, limits=FAST)
+
+
+def test_cancelled_wait_ends_attach_and_leaves_the_session(sync_fake: Fake) -> None:
+    marker = {
+        "protocol": "obey.session.attach",
+        "version": 1,
+        "type": "event",
+        "payload_type": "local.v1.AttachSessionResponse",
+        "payload": {"marker": {"type": "ATTACH_MARKER_TYPE_BACKFILL_COMPLETE"}},
+        "campaign_id": "c1",
+        "session_id": "s1",
+        "requested_session_id": "s1",
+        "observed_session_id": "s1",
+    }
+    running = {
+        "schema_version": "obey.turn.v1",
+        "turn": {"id": "t1", "session_id": "s1", "campaign_id": "c1", "status": "running"},
+    }
+    sync_fake.script(
+        turn_show=[{"document": running}],
+        session_attach=[{"records": [marker], "block": True}],
+    )
+
+    async def scenario(fake: Fake) -> None:
+        async with session_client(fake) as c:
+            turn = await c.open_turn(TurnRef("c1", "s1", "t1"))
+            task = asyncio.create_task(turn.wait())
+            while not any(call["argv"][:2] == ["session", "attach"] for call in fake.calls()):
+                await asyncio.sleep(0.05)
+            await asyncio.sleep(0.2)
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+            assert not c._runner.active()
+        argv = [call["argv"][:2] for call in fake.calls()]
+        assert ["session", "stop"] not in argv
+        assert ["turn", "cancel"] not in argv
+        attach = next(c for c in fake.calls() if c["argv"][:2] == ["session", "attach"])
+        with pytest.raises(ProcessLookupError):
+            os.kill(attach["pid"], 0)
+
+    run(sync_fake, scenario)
+
+
+def test_open_session_rejects_a_foreign_session(sync_fake: Fake) -> None:
+    info = {"session": {"id": "other", "campaign_id": "c1"}}
+    sync_fake.script(session_info=[{"document": info}])
+
+    async def scenario(fake: Fake) -> None:
+        async with session_client(fake) as c:
+            with pytest.raises(ObeyError) as caught:
+                await c.open_session(SessionRef("c1", "s1"))
+            assert caught.value.code == "scope_mismatch"
 
     run(sync_fake, scenario)

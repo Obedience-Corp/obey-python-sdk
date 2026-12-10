@@ -720,7 +720,7 @@ class SessionOps:
                         "session.approvals",
                         "pending approval belongs to another camp/session",
                         ref,
-                        raw_record=bytes(data),
+                        raw_record=core.compact(raw),
                     )
                 approval = pending_approval_projection(raw, session)
                 if approval.call_id not in seen:

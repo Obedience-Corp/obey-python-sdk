@@ -104,6 +104,11 @@ def approvals_list(data: bytes) -> list[Any]:
     return j.array(payload_object(j.loads(data)), "approvals")
 
 
+def compact(value: Any) -> bytes:
+    """A parsed JSON value as compact bytes, where Go keeps the original bytes."""
+    return json.dumps(value, separators=(",", ":"), ensure_ascii=False).encode()
+
+
 def approval_scope(raw: Any) -> SessionRef:
     o = payload_object(raw)
     return SessionRef(j.string(o, "campaign_id"), j.string(o, "session_id"))
@@ -174,7 +179,7 @@ def control_turn(raw: Any, ref: TurnRef) -> TurnState:
         ),
         error_code=j.string(o, "error_code"),
         error_message=j.string(o, "error_message"),
-        raw=json.dumps(raw, separators=(",", ":"), ensure_ascii=False).encode(),
+        raw=compact(raw),
     )
 
 

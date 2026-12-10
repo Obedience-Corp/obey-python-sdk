@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import json
 from collections.abc import Coroutine, Iterator
 from dataclasses import dataclass, field
@@ -10,7 +11,17 @@ from pathlib import Path
 from types import TracebackType
 from typing import Any, TypeVar
 
-from obey import AsyncClient, AsyncRunStream, Client, Event, Result, StreamFidelity
+from obey import (
+    AsyncClient,
+    AsyncEventStream,
+    AsyncRunStream,
+    AsyncSession,
+    AsyncTurn,
+    Client,
+    Event,
+    Result,
+    StreamFidelity,
+)
 
 T = TypeVar("T")
 
@@ -56,6 +67,61 @@ class BlockingStream:
         self.close()
 
 
+class BlockingHandle:
+    """An ``AsyncSession`` or ``AsyncTurn`` with blocking methods on its client's loop."""
+
+    def __init__(self, loop: asyncio.AbstractEventLoop, handle: Any) -> None:
+        self._loop = loop
+        self.handle = handle
+
+    def __getattr__(self, name: str) -> Any:
+        return blocking(self._loop, getattr(self.handle, name))
+
+
+class BlockingEvents:
+    """``AsyncEventStream`` driven call by call on its client's loop."""
+
+    def __init__(self, loop: asyncio.AbstractEventLoop, stream: AsyncEventStream) -> None:
+        self._loop = loop
+        self.stream = stream
+
+    def __iter__(self) -> Iterator[Event]:
+        return self
+
+    def __next__(self) -> Event:
+        try:
+            return self._loop.run_until_complete(self.stream.__anext__())
+        except StopAsyncIteration:
+            raise StopIteration from None
+
+    def close(self) -> None:
+        self._loop.run_until_complete(self.stream.aclose())
+
+    def __enter__(self) -> BlockingEvents:
+        return self
+
+    def __exit__(self, *_exc: object) -> None:
+        self.close()
+
+
+def wrap(loop: asyncio.AbstractEventLoop, value: Any) -> Any:
+    if isinstance(value, AsyncSession | AsyncTurn):
+        return BlockingHandle(loop, value)
+    if isinstance(value, AsyncEventStream):
+        return BlockingEvents(loop, value)
+    return value
+
+
+def blocking(loop: asyncio.AbstractEventLoop, attribute: Any) -> Any:
+    if not inspect.iscoroutinefunction(attribute):
+        return wrap(loop, attribute)
+
+    def call(*args: Any, **kwargs: Any) -> Any:
+        return wrap(loop, loop.run_until_complete(attribute(*args, **kwargs)))
+
+    return call
+
+
 class BlockingAsyncClient:
     """Exposes an ``AsyncClient`` with the sync ``Client`` surface, one private loop each.
 
@@ -75,12 +141,7 @@ class BlockingAsyncClient:
         return self.loop.run_until_complete(coro)
 
     def __getattr__(self, name: str) -> Any:
-        method = getattr(self.client, name)
-
-        def call(*args: Any, **kwargs: Any) -> Any:
-            return self.run(method(*args, **kwargs))
-
-        return call
+        return blocking(self.loop, getattr(self.client, name))
 
     def stream_prompt(self, prompt: str, **kwargs: Any) -> BlockingStream:
         return BlockingStream(self.loop, self.run(self.client.stream_prompt(prompt, **kwargs)))
@@ -149,6 +210,23 @@ class Fake:
     def client_class(self) -> Any:
         return Client if self.kind == "sync" else BlockingAsyncClient
 
+    @property
+    def script_path(self) -> Path:
+        return self.root / "script.json"
+
+    def script(self, **steps: list[dict[str, Any]]) -> None:
+        """Script session commands: keyword ``turn_show`` is the command ``turn show``."""
+        self.script_path.write_text(json.dumps({k.replace("_", " "): v for k, v in steps.items()}))
+
+    def session_client(self, **options: Any) -> Any:
+        """A client whose fake advertises every session protocol and daemon feature."""
+        env = {
+            "SDK_DOCTOR": session_doctor(),
+            "SDK_FEATURES": json.dumps(dict.fromkeys(SESSION_FEATURES, True)),
+            "SDK_SCRIPT": str(self.script_path),
+        }
+        return self.client(env=env, **options)
+
     def calls(self) -> list[dict[str, Any]]:
         if not self.ledger_path.exists():
             return []
@@ -168,6 +246,36 @@ def doctor(*run_versions: int, status: bool = True) -> str:
     }
     if status:
         capabilities["daemon_status"] = {"protocol": "obey.daemon.status", "versions": [1]}
+    return json.dumps(
+        {"schema": "obey.doctor", "version": 3, "status": "fail", "capabilities": capabilities}
+    )
+
+
+SESSION_FEATURES = (
+    "chat_surfaces",
+    "durable_turns",
+    "turn_identity",
+    "send_acceptance",
+    "per_turn_model",
+    "cancel_turn",
+)
+SESSION_PROTOCOLS = {
+    "daemon_status": "obey.daemon.status",
+    "machine_read_errors": "obey.machine.error",
+    "session_create": "obey.session.create",
+    "session_send": "obey.session.send",
+    "session_attach": "obey.session.attach",
+    "session_approve": "obey.session.approve",
+    "session_stop": "obey.session.stop",
+    "turn_cancel": "obey.turn.cancel",
+    "observe": "obey.observe",
+}
+
+
+def session_doctor() -> str:
+    capabilities = {
+        key: {"protocol": name, "versions": [1]} for key, name in SESSION_PROTOCOLS.items()
+    }
     return json.dumps(
         {"schema": "obey.doctor", "version": 3, "status": "fail", "capabilities": capabilities}
     )

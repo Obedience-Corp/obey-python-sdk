@@ -6,6 +6,7 @@ SDK_CORPUS       conformance fixture directory
 SDK_DOCTOR       doctor document to print; SDK_DOCTOR_EXIT its exit status (default 1)
 SDK_FEATURES     JSON object of daemon features for ``status`` (default: all live features)
 SDK_STATUS_MODE  ``garbage`` prints an invalid record
+SDK_SCRIPT       JSON file of scripted session command answers (see ``scripted``)
 SDK_CATALOG_MODE discovery behavior: ``normal``, ``legacy``, ``health-fallback``, ``block``,
                  ``malformed``, ``oversize``, ``timeout``, ``canceled``, ``version``,
                  ``wrong-provider``, ``missing-requirement``, ``nonzero``
@@ -340,6 +341,68 @@ def run(mode: str) -> int:
     raise SystemExit(f"unknown SDK_MODE {mode}")
 
 
+SCRIPTED = (
+    ("session", "create"),
+    ("session", "info"),
+    ("session", "send"),
+    ("session", "transcript"),
+    ("session", "attach"),
+    ("session", "approvals"),
+    ("session", "approve"),
+    ("session", "stop"),
+    ("turn", "show"),
+    ("turn", "cancel"),
+    ("observe",),
+)
+
+
+def scripted(args: list[str], ledger: str | None) -> int | None:
+    """Answer a session command from the ``SDK_SCRIPT`` file, or None if unscripted.
+
+    The script maps a command key ("turn show") to a list of steps; the Nth
+    call of that command takes step N, and the last step repeats. A step may
+    hold ``fixture`` (a corpus fixture), ``records`` (objects or raw lines),
+    ``document`` (one JSON document), ``exit``, ``delay`` and ``block``.
+    """
+    script_path = os.environ.get("SDK_SCRIPT")
+    key = next((" ".join(k) for k in SCRIPTED if tuple(args[: len(k)]) == k), None)
+    if not script_path or key is None:
+        return None
+    steps = json.loads(Path(script_path).read_text()).get(key)
+    if not steps:
+        return None
+    if key in ("session send",):
+        data = sys.stdin.buffer.read()
+        stdin_path = os.environ.get("SDK_STDIN")
+        if stdin_path:
+            Path(stdin_path).write_bytes(data)
+    calls = 0
+    if ledger:
+        for line in Path(ledger).read_text().splitlines():
+            argv = json.loads(line)["argv"]
+            argv = argv[2:] if argv[:1] == ["--socket"] else argv
+            if " ".join(argv).startswith(key):
+                calls += 1
+    step = steps[min(calls - 1, len(steps) - 1)]
+    if step.get("block"):
+        signal.signal(signal.SIGTERM, lambda _s, _f: os._exit(0))
+    time.sleep(step.get("delay", 0))
+    exit_code = step.get("exit", 0)
+    if "fixture" in step:
+        loaded = fixture(step["fixture"])
+        records = loaded["records"]
+        exit_code = step.get("exit", loaded["exit_code"])
+    else:
+        records = step.get("records", [])
+    if "document" in step:
+        records = [step["document"]]
+    for record in records:
+        emit(record)
+    if step.get("block"):
+        sleep_forever()
+    return int(exit_code)
+
+
 def main() -> int:
     if os.environ.get("OBEY_SDK_TEST_CONTAINER") != "1":
         return 99
@@ -367,6 +430,9 @@ def main() -> int:
         history = Path(ledger).read_text() if ledger else ""
         calls = history.count('"providers"')
         return catalog(args, catalog_mode, calls)
+    answered = scripted(args, ledger)
+    if answered is not None:
+        return answered
     if args[:1] == ["status"]:
         return status()
     if args[:1] == ["run"]:
