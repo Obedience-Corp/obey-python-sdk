@@ -20,7 +20,8 @@ import threading
 import time
 from collections.abc import Generator, Mapping, Sequence
 from dataclasses import dataclass, replace
-from typing import Any, Protocol, TypeVar
+from dataclasses import fields as dataclass_fields
+from typing import TYPE_CHECKING, Any, Protocol, TypeVar
 
 from obey._core import discovery as disc
 from obey._core.argv import (
@@ -53,6 +54,7 @@ from obey._types import (
     SessionOptions,
     StreamFidelity,
     TurnRef,
+    check_seconds,
 )
 from obey.errors import ObeyError, error_for
 
@@ -60,7 +62,11 @@ UNARY_TIMEOUT = 30.0
 DOCTOR_ARGS = ("doctor", "--json")
 STATUS_ARGS = ("status", "--json", "--protocol-version", "1")
 EMPTY_REF = TurnRef("", "", "")
+if TYPE_CHECKING:
+    from _typeshed import DataclassInstance
+
 T = TypeVar("T")
+OptionsT = TypeVar("OptionsT", bound="DataclassInstance")
 
 
 class Sink(Protocol):
@@ -166,11 +172,32 @@ def deadline_from(timeout: float | None, operation: str) -> float | None:
         raise ObeyError(
             "invalid_options", "timeout must be a number of seconds", operation=operation
         )
-    if math.isnan(timeout) or timeout < 0:
-        raise ObeyError("invalid_options", "negative timeout", operation=operation)
-    if math.isinf(timeout):
+    if math.isinf(timeout) and timeout > 0:
         return None
+    try:
+        check_seconds(timeout, "timeout")
+    except ValueError as exc:
+        raise ObeyError("invalid_options", str(exc), operation=operation) from exc
     return time.monotonic() + timeout
+
+
+def merge_options(
+    options: OptionsT | None, kind: type[OptionsT], fields: Mapping[str, Any], operation: str
+) -> OptionsT:
+    """``options`` (or the defaults) with keyword ``fields`` applied.
+
+    Raises ObeyError ``invalid_options`` for an options object of another type
+    or a keyword that is not one of its fields.
+    """
+    base = kind() if options is None else options
+    if not isinstance(base, kind):
+        raise ObeyError("invalid_options", f"options must be {kind.__name__}", operation=operation)
+    unknown = sorted(set(fields) - {f.name for f in dataclass_fields(kind)})
+    if unknown:
+        raise ObeyError(
+            "invalid_options", f"unknown option {', '.join(unknown)}", operation=operation
+        )
+    return replace(base, **fields) if fields else base
 
 
 def bounded(deadline: float | None) -> float:
@@ -472,9 +499,7 @@ class ClientCore:
         """Go ``StreamPrompt`` up to the spawn, with every check in Go's order."""
         self.check_open()
         deadline = deadline_from(timeout, "run")
-        call = options if options is not None else RunOptions()
-        if fields:
-            call = replace(call, **fields)
+        call = merge_options(options, RunOptions, fields, "run")
         prepared = prepare_run(call, self.defaults, self.camp)
         if not isinstance(prompt, str) or go_blank(prompt):
             raise ObeyError("invalid_input", "prompt is required", operation="run")

@@ -13,6 +13,7 @@ from typing import Any
 
 from obey._core import _json as j
 from obey._core.acceptance import decode_acceptance
+from obey._core.durations import milliseconds
 from obey._core.envelope import RUN, Envelope
 from obey._core.errors import CoreError
 from obey._core.timestamps import parse_rfc3339
@@ -278,9 +279,9 @@ def timer_projection(raw: Any) -> Timer:
         timer_id,
         label,
         due_at,
-        timedelta(milliseconds=length),
+        milliseconds(length, "timer length"),
         has_prompt,
-        timedelta(milliseconds=every),
+        milliseconds(every, "timer repeat interval"),
         repeats,
         raw,
     )
@@ -298,7 +299,8 @@ def timer_fired_projection(raw: Any) -> TimerFired:
         due_at = parse_rfc3339(due, "timer_fired due time")
     except CoreError as exc:
         raise _payload_error("timer_fired due time is not RFC 3339") from exc
-    return TimerFired(timer_id, label, due_at, timedelta(milliseconds=late), repeats, prompt)
+    late_by = milliseconds(late, "timer_fired lateness")
+    return TimerFired(timer_id, label, due_at, late_by, repeats, prompt)
 
 
 def _send_response(draft: _Draft, r: Envelope) -> None:

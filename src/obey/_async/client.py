@@ -10,14 +10,24 @@ import os
 import warnings
 import weakref
 from collections.abc import Mapping
-from dataclasses import replace
 from types import TracebackType
 from typing import Any, TypeVar
 
 from obey._async.process import AsyncProcess, AsyncRunner
 from obey._async.session import AsyncEventStream, AsyncSession, AsyncTurn
 from obey._async.stream import AsyncRunStream
-from obey._ops import Call, ClientCore, Effect, Op, Open, Poll, Rearm, deadline_from, start_error
+from obey._ops import (
+    Call,
+    ClientCore,
+    Effect,
+    Op,
+    Open,
+    Poll,
+    Rearm,
+    deadline_from,
+    merge_options,
+    start_error,
+)
 from obey._outcome import Canceled, DeadlineExceeded, ProcessOutcome, RunnerClosed
 from obey._run_state import RunState
 from obey._session_ops import SessionOps
@@ -256,7 +266,7 @@ class AsyncClient:
         **fields: Any,
     ) -> AsyncSession:
         """Create a daemon-owned session. Never retried; it outlives this client."""
-        call = replace(options if options is not None else SessionOptions(), **fields)
+        call = merge_options(options, SessionOptions, fields, "session.create")
         deadline = deadline_from(timeout, "session.create")
         ref = await self._drive(self._sessions.create_session(call, deadline))
         return AsyncSession(self, ref)
@@ -279,7 +289,7 @@ class AsyncClient:
         **fields: Any,
     ) -> AsyncEventStream:
         """Stream activity across a camp's sessions. Closing it detaches only."""
-        call = replace(options if options is not None else ObserveOptions(), **fields)
+        call = merge_options(options, ObserveOptions, fields, "observe")
         deadline = deadline_from(timeout, "observe")
         spec = await self._drive(self._sessions.observe(call, deadline))
         return await AsyncEventStream.start(self, spec, deadline)

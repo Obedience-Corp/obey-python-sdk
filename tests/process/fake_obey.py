@@ -265,6 +265,13 @@ def run(mode: str) -> int:
         signal.signal(signal.SIGTERM, confirm)
         emit(run_record("session_created", session_id="s1", campaign_id="c1"))
         sleep_forever()
+    if mode == "huge-latency":
+        signal.signal(signal.SIGTERM, on_term)
+        for record in fixture("v1_success")["records"]:
+            if record["type"] == "usage":
+                emit({**record, "latency_ms": (1 << 63) - 1})
+                sleep_forever()
+            emit(record)
     if mode == "large":
         text = "D" * (200 << 10)
         for record in fixture("v1_success")["records"]:

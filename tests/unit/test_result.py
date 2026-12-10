@@ -262,3 +262,57 @@ def test_lone_surrogate_content_counts_like_go_replacement() -> None:
             b'"session_id":"s","content":"\\ud800","final":true}'
         )
     assert caught.value.code == "output_limit"
+
+
+@pytest.mark.parametrize("latency", [2**63 - 1, -(2**63), 9_223_372_036_855])
+def test_latency_outside_duration_range_is_a_protocol_error(latency: int) -> None:
+    b = ResultBuilder("obey.session.run", 1)
+    b.add(
+        rec(
+            protocol="obey.session.run",
+            version=1,
+            type="session_created",
+            session_id="s",
+            campaign_id="c",
+        )
+    )
+    b.add(
+        rec(
+            protocol="obey.session.run",
+            version=1,
+            type="assistant_content",
+            session_id="s",
+            content="Done",
+            final=True,
+        )
+    )
+    usage = rec(
+        protocol="obey.session.run",
+        version=1,
+        type="usage",
+        session_id="s",
+        input_tokens=1,
+        output_tokens=1,
+        cached_tokens=0,
+        latency_ms=latency,
+    )
+    with pytest.raises(CoreError) as caught:
+        b.add(usage)
+    assert caught.value.code == "protocol_error"
+    result, err = b.finish(Outcome(exit_code=0), caught.value)
+    assert err is not None
+    assert err.code == "protocol_error"
+    assert err.partial == result
+    assert (result.session.session_id, result.text) == ("s", "Done")
+
+
+def test_latency_at_the_go_bound_decodes() -> None:
+    bound = ((1 << 63) - 1) // 1_000_000
+    records = v1_success()
+    usage = next(i for i, r in enumerate(records) if json.loads(r)["type"] == "usage")
+    record = json.loads(records[usage])
+    record["latency_ms"] = bound
+    records[usage] = json.dumps(record).encode()
+    result, err = built(records).finish(Outcome(exit_code=0))
+    assert err is None
+    assert result.usage.latency.total_seconds() * 1000 == pytest.approx(bound)

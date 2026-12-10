@@ -6,13 +6,12 @@ from __future__ import annotations
 
 import threading
 import time
-from dataclasses import replace
 from types import TracebackType
 from typing import TYPE_CHECKING, Any
 
 from obey._errors_util import scoped
 from obey._event_state import EventState, misuse
-from obey._ops import UNARY_TIMEOUT, deadline_from
+from obey._ops import UNARY_TIMEOUT, deadline_from, merge_options
 from obey._outcome import Canceled, Stopped
 from obey._session_ops import StreamSpec, send_options
 from obey._sync.process import Process
@@ -96,7 +95,7 @@ class Session:
         **fields: Any,
     ) -> EventStream:
         """Follow the session's activity. Closing the stream detaches only."""
-        call = replace(options if options is not None else AttachOptions(), **fields)
+        call = merge_options(options, AttachOptions, fields, "session.attach")
         deadline = deadline_from(timeout, "session.attach")
         spec = self._client._drive(self._client._sessions.attach(self._ref, call, deadline))
         return EventStream.start(self._client, spec, deadline)

@@ -55,6 +55,12 @@ transport.
 - `DaemonStatus.version` reads the Ping payload's `daemon_version`, which Obey
   sends, and falls back to `version`. Go reads only `version`, so its
   `DaemonStatus.Version` is empty against Obey 0.13.0. This is a deliberate fix.
+- Millisecond durations on the wire (timer length, repeat interval and
+  lateness, and one-shot usage latency) outside the range of a Go
+  `time.Duration` are a `protocol_error`. Go converts them without a check and
+  the value wraps.
+- Unknown option keywords and options objects of the wrong type raise
+  `ObeyError` with code `invalid_options`. Go has no keyword options.
 - `DaemonStatus.raw` is the bytes of the CLI record that carried the Ping
   response; Go's `DaemonStatus.Raw` is the payload alone.
 - Raw payloads and error details are kept as parsed JSON values, not as the

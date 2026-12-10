@@ -5,6 +5,9 @@ Each test runs once with ``Client`` and once with ``AsyncClient``.
 
 from __future__ import annotations
 
+import os
+import signal
+import threading
 import time
 from typing import Any
 
@@ -124,3 +127,21 @@ def test_caller_timeout_bounds_the_probe_and_the_call(fake: Fake) -> None:
     with pytest.raises(ObeyTimeoutError):
         client.models("profile-a", timeout=0.15)
     assert time.monotonic() - started < 2
+
+
+def test_keyboard_interrupt_during_a_unary_call_ends_the_child(sync_fake: Fake) -> None:
+    grace = 0.5
+    client = catalog_client(sync_fake, "block", limits=Limits(shutdown_grace=grace))
+    client.capabilities()
+    interrupt = threading.Timer(0.3, signal.pthread_kill, (threading.get_ident(), signal.SIGINT))
+    started = time.monotonic()
+    interrupt.start()
+    with pytest.raises(KeyboardInterrupt):
+        client.providers()
+    interrupt.join()
+    # The blocked catalog child must be ended before the interrupt propagates,
+    # not left running until its 30 second unary deadline or the client's close.
+    assert time.monotonic() - started < 0.3 + grace + 1
+    catalog = next(c for c in sync_fake.calls() if c["argv"][:1] == ["providers"])
+    with pytest.raises(ProcessLookupError):
+        os.kill(catalog["pid"], 0)

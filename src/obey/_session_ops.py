@@ -32,6 +32,7 @@ from obey._ops import (
     Open,
     Poll,
     Rearm,
+    merge_options,
 )
 from obey._outcome import ProcessOutcome, Signal
 from obey._types import (
@@ -988,7 +989,4 @@ class _AttachDecoder:
 
 
 def send_options(options: SendOptions | None, fields: Mapping[str, Any]) -> SendOptions:
-    call = options if options is not None else SendOptions()
-    if fields:
-        call = replace(call, **fields)
-    return call
+    return merge_options(options, SendOptions, fields, "session.send")
