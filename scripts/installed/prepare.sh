@@ -6,7 +6,7 @@ set -euo pipefail
 [ "$(id -u)" != 0 ] || { echo 'Non-root fixture user required' >&2; exit 2; }
 mkdir -p "$HOME/.local/bin" /demo/build/source /demo/build/dist /demo/check /evidence
 if command -v obey >/dev/null; then echo 'Fixture is not fresh: Obey exists before installation' >&2; exit 1; fi
-cp -R /sdk/pyproject.toml /sdk/README.md /sdk/src /demo/build/source/
+cp -R /sdk/pyproject.toml /sdk/README.md /sdk/LICENSE /sdk/src /demo/build/source/
 uv build --quiet --wheel --out-dir /demo/build/dist /demo/build/source
 uv venv --quiet --python /usr/local/bin/python3 /demo/venv
 uv pip install --quiet --no-index --find-links /demo/build/dist --python /demo/venv/bin/python obey-sdk

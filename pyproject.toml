@@ -7,6 +7,8 @@ name = "obey-sdk"
 version = "0.0.0"
 description = "Python client for the Obey daemon through the installed obey CLI"
 readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 requires-python = ">=3.11"
 dependencies = []
 classifiers = [
@@ -29,7 +31,7 @@ build = ["hatchling==1.33.0"]
 packages = ["src/obey"]
 
 [tool.hatch.build.targets.sdist]
-include = ["src", "tests", "docs", "scripts", "README.md", "pyproject.toml"]
+include = ["src", "tests", "docs", "scripts", "README.md", "LICENSE", "pyproject.toml"]
 
 [tool.ruff]
 line-length = 100
