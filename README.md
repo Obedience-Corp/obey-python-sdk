@@ -106,7 +106,7 @@ Items 1 to 3 need the 0.2 release.
    terminal that the bridge recorded. Those stay observe-only, and sessions
    outside a camp do not appear in a camp's stream.
 4. **A provider and model picker.** `client.providers()`, `client.models(provider)` and
-   `client.preflight()` read what the operator configured, so your UI never
+   `client.preflight(request)` read what the operator configured, so your UI never
    keeps its own provider list.
 5. **A transcript exporter.** Page through `session.transcript()` with its
    opaque cursor and write the history wherever you need it.
@@ -243,7 +243,9 @@ code is catchable without an SDK release:
   `session.stop()` ends the session. Async task cancellation re-raises
   `CancelledError` after the child shuts down.
 - **Unknowns are kept.** Unknown event kinds, fields and enum values are
-  preserved in the raw record, never dropped and never an error.
+  preserved in the raw record, never dropped and never an error. The exceptions
+  are an unknown terminal status and an unknown acceptance status: the outcome
+  cannot be judged from them, so the call fails with a protocol error.
 
 ## Compatibility
 
