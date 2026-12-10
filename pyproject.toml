@@ -22,6 +22,8 @@ dev = [
     "pytest==9.2.0",
     "ruff==0.17.6",
 ]
+# The build backend, preinstalled in the test image so the consumer lane builds offline.
+build = ["hatchling==1.33.0"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/obey"]

@@ -10,13 +10,16 @@ The import name `obey` is also used by an unrelated PyPI package (`obey` 0.0.1, 
 
 ## Obey
 
-The sync `Client` implements `capabilities`, `refresh_capabilities`, `status`,
-`run_prompt` and `stream_prompt`. These are verified against a fake `obey`
-executable (`just test process`), not yet against a real CLI and daemon. The
-target is the Go SDK v0.3.0 behavior, which was verified against Obey 0.12.0.
-Support is decided from the capabilities the installed CLI and daemon advertise,
-never from a version number. CLI capabilities come from `obey doctor --json`,
-as the Go SDK client reads them.
+`Client` and `AsyncClient` implement `capabilities`, `refresh_capabilities`,
+`status`, `providers`, `models`, `refresh_models`, `preflight`, `run_prompt` and
+`stream_prompt`. These are verified against a fake `obey` executable
+(`just test process`), not yet against a real CLI and daemon. The target is the
+Go SDK v0.3.0 behavior, which was verified against Obey 0.12.0. Support is
+decided from the capabilities the installed CLI and daemon advertise, never
+from a version number. CLI capabilities come from `obey doctor --json`, as the
+Go SDK client reads them. Discovery first runs
+`obey doctor --json --capabilities-only`, as the Go SDK does, and refuses with
+`unsupported_protocol` when the CLI does not support that flag.
 
 ## Platforms
 
@@ -53,3 +56,32 @@ transport.
 - Raw payloads and error details are kept as parsed JSON values, not as the
   original bytes. Integers stay exact. The complete original record is kept as
   bytes in `Event.raw_record` and `ObeyError.raw_record`.
+- Discovery results carry the catalog metadata (`schema`, `version`,
+  `observed_at`, `daemon_version`) as fields of each result; Go embeds a
+  `CatalogMetadata` struct.
+
+## Async client
+
+`AsyncClient` runs the same operations as `Client`; the order of checks, the
+arguments and the error codes are shared code. Differences that come from
+asyncio:
+
+- Stdout is read in 32 KiB chunks and split by the SDK's bounded splitter, so
+  the asyncio `StreamReader` line limit does not apply to large records.
+- Cancelling the task inside a call sends SIGTERM, waits for the CLI's cleanup
+  under `asyncio.shield` up to the shutdown grace, and re-raises the original
+  `CancelledError`. Cancelling again during the grace kills the child at once.
+  The cleanup records read during the grace stay available from
+  `stream.result()`, which then raises `ObeyCanceledError`.
+- A client is bound to the event loop that first uses it. Using it from
+  another loop raises `RuntimeError`.
+- If the event loop ends while a stream is open, for example when
+  `asyncio.run()` returns, the child is killed and a `ResourceWarning` names
+  the client.
+- With `SIGCHLD` set to `SIG_IGN`, asyncio cannot read the child's exit status
+  and reports 255, so runs fail with `protocol_error`. The sync client reports
+  0 in that case, as `subprocess` does.
+
+At interpreter exit, a client that was not closed and still has children emits
+a `ResourceWarning` that names it. `Client` then closes gracefully; for
+`AsyncClient` no event loop is running, so its children are killed.

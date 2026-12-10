@@ -11,3 +11,7 @@ conformance:
 # Fake-executable process tests in a disposable container; extra args go to pytest.
 process *args:
     bash scripts/test-container.sh process {{args}}
+
+# Build the wheel, install it offline into a fresh venv in a container, type check and run a consumer.
+consumer:
+    bash scripts/test-container.sh consumer

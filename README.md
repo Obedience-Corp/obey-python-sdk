@@ -4,12 +4,13 @@ Run agent work through the Obey daemon from Python: one-shot prompts, streamed
 activity, and durable sessions that keep running after your process exits.
 
 > **Status: pre-release, in development.** The package is not yet published to
-> PyPI, and the API may change before 1.0. No release exists yet. Today the
-> sync `Client` runs one-shot prompts and reads capabilities and daemon status;
-> discovery, sessions and `AsyncClient` land next. Examples that use anything
-> else show the planned API. One-shot prompts and discovery are planned for
-> 0.1; sessions, turns, approvals and observation for 0.2; session timers for
-> 0.3. See the release column in [API overview](#api-overview).
+> PyPI, and the API may change before 1.0. No release exists yet. Today
+> `Client` and `AsyncClient` run one-shot prompts, read capabilities and
+> daemon status, and discover providers and models; sessions land next.
+> Examples that use sessions show the planned API. One-shot prompts and
+> discovery are planned for 0.1; sessions, turns, approvals and observation for
+> 0.2; session timers for 0.3. See the release column in
+> [API overview](#api-overview).
 
 ## What Obey is
 
@@ -184,15 +185,19 @@ session.respond_approval(
 ## API overview
 
 `Client` and `AsyncClient` have the same methods; async methods are coroutines.
-The release column is the planned release. On `Client`, `capabilities`,
-`refresh_capabilities`, `status`, `run_prompt` and `stream_prompt` exist today;
-the rest does not yet.
+
+Available today on both clients:
+
+| Workflow | API |
+| --- | --- |
+| Discover routes | `providers`, `models`, `refresh_models`, `preflight` |
+| Check the daemon | `capabilities`, `refresh_capabilities`, `status` |
+| Run a prompt | `run_prompt`, `stream_prompt` |
+
+Planned:
 
 | Workflow | API | Planned release |
 | --- | --- | --- |
-| Discover routes | `providers`, `models`, `refresh_models`, `preflight` | 0.1 |
-| Check the daemon | `capabilities`, `refresh_capabilities`, `status` | 0.1 |
-| Run a prompt | `run_prompt`, `stream_prompt` | 0.1 |
 | Create or reopen a session | `create_session`, `open_session` | 0.2 |
 | Submit durable work | `session.send` | 0.2 |
 | Inspect or recover a turn | `open_turn`, `turn.state`, `turn.wait` | 0.2 |
@@ -273,6 +278,9 @@ same contract.
 
 Requires [uv](https://docs.astral.sh/uv/) and [just](https://just.systems/).
 `just --list` shows the recipes: `build`, `lint`, `test unit`,
-`test conformance`, `test process` and `conformance check`. `test process`
-runs the subprocess tests against a fake `obey` in a disposable Docker
-container with the source mounted read-only.
+`test conformance`, `test process`, `test consumer` and `conformance check`.
+`test process` runs the subprocess tests for both clients against a fake
+`obey` in a disposable Docker container with the source mounted read-only.
+`test consumer` builds the wheel in that container without network access,
+installs it into a fresh virtual environment, type checks a standalone consumer
+in strict mode and runs it against the fake `obey`.
