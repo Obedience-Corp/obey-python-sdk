@@ -1,0 +1,264 @@
+"""Result assembly and error classification. Ports pkg/obey/result_test.go."""
+
+import json
+from typing import Any
+
+import pytest
+
+from conformance_corpus import CORPUS
+from obey import CleanupDisposition, ObeyTimeoutError
+from obey._core.errors import CoreError
+from obey._core.result import Outcome, ResultBuilder
+
+
+def rec(**fields: Any) -> bytes:
+    return json.dumps(fields).encode()
+
+
+def v1_success() -> list[bytes]:
+    f = json.loads((CORPUS / "fixtures" / "v1_success.json").read_bytes())
+    return [json.dumps(r).encode() for r in f["records"]]
+
+
+def built(
+    records: list[bytes], protocol: str = "obey.session.run", version: int = 1
+) -> ResultBuilder:
+    b = ResultBuilder(protocol, version)
+    for r in records:
+        b.add(r)
+    return b
+
+
+def test_content_bound_keeps_partial_identity() -> None:
+    b = ResultBuilder("obey.session.run", 1, max_bytes=3)
+    b.add(
+        rec(
+            protocol="obey.session.run",
+            version=1,
+            type="session_created",
+            session_id="s",
+            campaign_id="c",
+        )
+    )
+    with pytest.raises(CoreError) as caught:
+        b.add(
+            rec(
+                protocol="obey.session.run",
+                version=1,
+                type="assistant_content",
+                session_id="s",
+                content="four",
+                final=True,
+            )
+        )
+    result, err = b.finish(Outcome(exit_code=9, stderr_tail="tail", canceled=True), caught.value)
+    assert err is not None
+    assert err.code == "output_limit"
+    assert result.session.session_id == "s"
+    assert (err.exit_code, err.stderr_tail) == (9, "tail")
+    assert err.partial == result
+
+
+def test_unknown_error_details_and_retry_identity_survive() -> None:
+    b = built(
+        [
+            rec(
+                protocol="obey.session.send",
+                version=1,
+                type="error",
+                severity="error",
+                code="future_code",
+                message="precise daemon reason",
+                daemon_code=991,
+                grpc_code="PermissionDenied",
+                details={"opaque": 9007199254740993},
+                idempotency_key="key",
+                client_ref="ref",
+                acceptance_indeterminate=True,
+            ),
+            rec(
+                protocol="obey.session.send",
+                version=1,
+                type="terminal",
+                status="failed",
+                outcome="indeterminate",
+                cleanup="not_owned",
+            ),
+        ],
+        "obey.session.send",
+    )
+    _, err = b.finish(Outcome(exit_code=17, canceled=True))
+    assert err is not None
+    assert err.code == "future_code"
+    assert err.daemon_code == 991
+    assert err.grpc_code == "PermissionDenied"
+    assert err.idempotency_key == "key"
+    assert err.client_ref == "ref"
+    assert err.acceptance_indeterminate
+    assert err.details == {"opaque": 9007199254740993}
+    assert isinstance(err.__cause__, CoreError)
+    assert err.raw_record is not None
+    assert json.loads(err.raw_record)["code"] == "future_code"
+
+
+def test_indeterminate_receipt_preserves_retry_identity() -> None:
+    b = built(
+        [
+            rec(
+                protocol="obey.session.send",
+                version=1,
+                type="event",
+                session_id="s",
+                campaign_id="c",
+                turn_id="t",
+                idempotency_key="original-key",
+                client_ref="job",
+                payload_type="local.v1.SendMessageResponse",
+                payload={"accepted": {"turn_id": "t", "status": "TURN_RUNNING"}},
+            )
+        ],
+        "obey.session.send",
+    )
+    result, err = b.finish(Outcome(exit_code=5))
+    assert err is not None
+    assert err.code == "indeterminate_acceptance"
+    assert (err.idempotency_key, err.client_ref) == ("original-key", "job")
+    assert err.acceptance_indeterminate
+    assert result.turn_id == "t"
+
+
+@pytest.mark.parametrize(
+    ("outcome", "code"),
+    [
+        (Outcome(exit_code=0, canceled=True, output_limit=True), "output_limit"),
+        (
+            Outcome(exit_code=0, canceled=True, failure=OSError("distinct read failure")),
+            "protocol_error",
+        ),
+    ],
+)
+def test_completion_does_not_mask_transport_failure(outcome: Outcome, code: str) -> None:
+    _, err = built(v1_success()).finish(outcome)
+    assert err is not None
+    assert err.code == code
+
+
+def test_completion_supersedes_cancellation_alone() -> None:
+    result, err = built(v1_success()).finish(Outcome(exit_code=0, canceled=True))
+    assert err is None
+    assert result.text != ""
+
+
+def test_caller_deadline_normalizes_cli_canceled() -> None:
+    b = built(
+        [
+            rec(
+                protocol="obey.session.run",
+                version=1,
+                type="session_created",
+                session_id="s",
+                campaign_id="c",
+            ),
+            rec(
+                protocol="obey.session.run",
+                version=1,
+                type="error",
+                session_id="s",
+                code="canceled",
+                message="CLI received SIGTERM",
+            ),
+            rec(
+                protocol="obey.session.run",
+                version=1,
+                type="terminal",
+                session_id="s",
+                status="canceled",
+            ),
+        ]
+    )
+    result, err = b.finish(Outcome(exit_code=1, timed_out=True))
+    assert isinstance(err, ObeyTimeoutError)
+    assert result.cleanup == CleanupDisposition.STOPPED
+    assert result.diagnostics[0].code == "canceled"
+
+
+def test_missing_terminal_after_deadline_is_timeout() -> None:
+    b = built(v1_success()[:2])
+    _, err = b.finish(Outcome(exit_code=-15, timed_out=True))
+    assert isinstance(err, ObeyTimeoutError)
+
+
+def test_nested_and_outer_diagnostics_share_retention_budget() -> None:
+    b = ResultBuilder("obey.session.run", 2)
+    created = rec(
+        protocol="obey.session.run",
+        version=2,
+        type="session_created",
+        campaign_id="c",
+        session_id="s",
+        payload_type="local.v1.CreateSessionResponse",
+        payload={"session": {"id": "s", "campaign_id": "c"}},
+    )
+    nested = rec(
+        protocol="obey.session.run",
+        version=2,
+        type="event",
+        campaign_id="c",
+        session_id="s",
+        turn_id="t",
+        payload_type="local.v1.SendMessageResponse",
+        payload={
+            "event": {
+                "session_id": "s",
+                "turn_id": "t",
+                "type": "AGENT_ERROR",
+                "error": {"code": 42, "message": "small nested"},
+            }
+        },
+    )
+    outer = rec(
+        protocol="obey.session.run",
+        version=2,
+        type="error",
+        campaign_id="c",
+        session_id="s",
+        turn_id="t",
+        code="notice",
+        severity="warning",
+        message="small outer",
+    )
+    b.decoder.max_diagnostic_bytes = len(nested) * 2 + len(outer) - 1
+    for r in (created, nested, outer):
+        b.add(r)
+    with pytest.raises(CoreError) as caught:
+        b.add(nested)
+    result, err = b.finish(Outcome(exit_code=1), caught.value)
+    assert err is not None
+    assert err.code == "output_limit"
+    assert len(result.diagnostics) == 2
+    assert err.raw_record == nested
+
+
+def test_error_without_established_session_has_no_session() -> None:
+    _, err = ResultBuilder("obey.session.run", 1).finish(Outcome(exit_code=1))
+    assert err is not None
+    assert err.session is None
+
+
+def test_lone_surrogate_content_counts_like_go_replacement() -> None:
+    b = ResultBuilder("obey.session.run", 1, max_bytes=2)
+    b.add(
+        rec(
+            protocol="obey.session.run",
+            version=1,
+            type="session_created",
+            session_id="s",
+            campaign_id="c",
+        )
+    )
+    with pytest.raises(CoreError) as caught:
+        b.add(
+            b'{"protocol":"obey.session.run","version":1,"type":"assistant_content",'
+            b'"session_id":"s","content":"\\ud800","final":true}'
+        )
+    assert caught.value.code == "output_limit"
