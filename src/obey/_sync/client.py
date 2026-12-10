@@ -4,7 +4,10 @@ on threads and blocking pipes.
 
 from __future__ import annotations
 
+import atexit
 import os
+import warnings
+import weakref
 from collections.abc import Mapping
 from types import TracebackType
 from typing import Any, TypeVar
@@ -29,6 +32,13 @@ from obey._types import (
 from obey.errors import ObeyError
 
 T = TypeVar("T")
+_OPEN: weakref.WeakSet[Client] = weakref.WeakSet()
+
+
+@atexit.register
+def _close_at_exit() -> None:
+    for client in list(_OPEN):
+        client._at_exit()
 
 
 class Client:
@@ -60,6 +70,7 @@ class Client:
             limits=limits,
         )
         self._runner = Runner(self._core.binary, self._core.limits)
+        _OPEN.add(self)
 
     @classmethod
     def from_path(
@@ -85,8 +96,22 @@ class Client:
 
     def close(self) -> None:
         """Idempotent. Ends this client's children and rejects new operations."""
+        _OPEN.discard(self)
         self._core.close()
         self._runner.close()
+
+    def __repr__(self) -> str:
+        return f"<obey.Client binary={self._core.binary!r}>"
+
+    def _at_exit(self) -> None:
+        if self._runner.active():
+            warnings.warn(f"unclosed {self!r} at exit; closing it", ResourceWarning, stacklevel=1)
+            self.close()
+
+    def __del__(self) -> None:
+        runner = getattr(self, "_runner", None)
+        if runner is not None and runner.active():
+            warnings.warn(f"unclosed {self!r} with running children", ResourceWarning, stacklevel=1)
 
     def __enter__(self) -> Client:
         return self

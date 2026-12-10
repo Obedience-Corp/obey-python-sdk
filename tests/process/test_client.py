@@ -1,10 +1,17 @@
-"""The sync client against a fake ``obey`` executable."""
+"""Both clients against a fake ``obey`` executable.
+
+Tests taking ``fake`` run once with ``Client`` and once with ``AsyncClient``
+and must give the same results and error codes. Tests taking ``sync_fake``
+cover sync-only mechanics such as threads and the thread runner.
+"""
 
 from __future__ import annotations
 
 import json
 import os
 import signal
+import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
@@ -88,7 +95,7 @@ def test_socket_cwd_and_env_reach_the_child_only(fake: Fake) -> None:
 def test_invalid_env_is_invalid_options_before_spawn(fake: Fake, env: dict[str, str]) -> None:
     before = dict(os.environ)
     with pytest.raises(ObeyError) as caught:
-        Client(str(fake.binary), env=env)
+        fake.client_class()(str(fake.binary), env=env)
     assert caught.value.code == "invalid_options"
     assert fake.calls() == []
     assert dict(os.environ) == before
@@ -96,21 +103,21 @@ def test_invalid_env_is_invalid_options_before_spawn(fake: Fake, env: dict[str, 
 
 def test_constructor_rejects_missing_and_non_executable_binaries(fake: Fake) -> None:
     with pytest.raises(ObeyError) as missing:
-        Client(str(fake.root / "absent"))
+        fake.client_class()(str(fake.root / "absent"))
     assert missing.value.code == "binary_not_found"
     plain = fake.root / "plain"
     plain.write_text("")
     with pytest.raises(ObeyError) as not_exec:
-        Client(str(plain))
+        fake.client_class()(str(plain))
     assert not_exec.value.code == "binary_not_found"
     with pytest.raises(ObeyError) as negative:
-        Client(str(fake.binary), limits=Limits(event_queue_size=-1))
+        fake.client_class()(str(fake.binary), limits=Limits(event_queue_size=-1))
     assert negative.value.code == "invalid_options"
 
 
-def test_from_path_finds_obey_on_path(fake: Fake, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("PATH", f"{fake.root}{os.pathsep}{os.environ['PATH']}")
-    with Client.from_path(env=fake.env()) as client:
+def test_from_path_finds_obey_on_path(sync_fake: Fake, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PATH", f"{sync_fake.root}{os.pathsep}{os.environ['PATH']}")
+    with Client.from_path(env=sync_fake.env()) as client:
         assert client.run_prompt("hi", **ROUTE).text == "Done"
 
 
@@ -131,10 +138,10 @@ def test_exec_failure_after_construction_is_command_error(fake: Fake) -> None:
     assert fake.calls() == []
 
 
-def test_ignored_sigchld_does_not_hang(fake: Fake) -> None:
+def test_ignored_sigchld_does_not_hang(sync_fake: Fake) -> None:
     previous = signal.signal(signal.SIGCHLD, signal.SIG_IGN)
     try:
-        result = fake.client().run_prompt("hi", **ROUTE)
+        result = sync_fake.client().run_prompt("hi", **ROUTE)
     finally:
         signal.signal(signal.SIGCHLD, previous)
     assert result.text == "Done"
@@ -207,7 +214,7 @@ def test_status_reports_features(fake: Fake) -> None:
     assert fake.calls()[1]["argv"] == ["status", "--json", "--protocol-version", "1"]
 
 
-def live_client(fake: Fake, features: dict[str, bool] | None = None, **env: str) -> Client:
+def live_client(fake: Fake, features: dict[str, bool] | None = None, **env: str) -> Any:
     values = {"SDK_DOCTOR": doctor(1, 2), **env}
     if features is not None:
         values["SDK_FEATURES"] = json.dumps(features)
@@ -334,8 +341,8 @@ def test_record_over_limit_keeps_draining_cleanup_output(fake: Fake) -> None:
     assert time.monotonic() - started < grace
 
 
-def test_reader_backpressure_drops_nothing(fake: Fake) -> None:
-    runner, process = start(fake, "flood", Limits(event_queue_size=2))
+def test_reader_backpressure_drops_nothing(sync_fake: Fake) -> None:
+    runner, process = start(sync_fake, "flood", Limits(event_queue_size=2))
     time.sleep(0.3)
     count = 0
     while process.drain_next() is not None:
@@ -351,8 +358,8 @@ def start(fake: Fake, mode: str, limits: Limits) -> tuple[Runner, Process]:
     return runner, runner.start(["run"], cwd=None, env=env, stdin=b"", deadline=None)
 
 
-def test_shutdown_spool_keeps_cleanup_records_in_order(fake: Fake) -> None:
-    runner, process = start(fake, "term-flood", Limits(event_queue_size=1))
+def test_shutdown_spool_keeps_cleanup_records_in_order(sync_fake: Fake) -> None:
+    runner, process = start(sync_fake, "term-flood", Limits(event_queue_size=1))
     assert process.next() is not None
     process.cancel(Canceled("test"))
     records = []
@@ -364,8 +371,10 @@ def test_shutdown_spool_keeps_cleanup_records_in_order(fake: Fake) -> None:
     runner.close()
 
 
-def test_shutdown_spool_is_bounded(fake: Fake) -> None:
-    runner, process = start(fake, "term-flood", Limits(event_queue_size=1, max_shutdown_bytes=1024))
+def test_shutdown_spool_is_bounded(sync_fake: Fake) -> None:
+    runner, process = start(
+        sync_fake, "term-flood", Limits(event_queue_size=1, max_shutdown_bytes=1024)
+    )
     assert process.next() is not None
     process.cancel(Canceled("test"))
     outcome = process.wait()
@@ -430,8 +439,8 @@ def test_child_ignoring_sigterm_is_killed_after_grace(fake: Fake) -> None:
     assert caught.value.partial.cleanup is CleanupDisposition.UNKNOWN
 
 
-def test_close_from_another_thread_unblocks_consumer(fake: Fake) -> None:
-    client = fake.client(env={"SDK_MODE": "block"}, limits=FAST)
+def test_close_from_another_thread_unblocks_consumer(sync_fake: Fake) -> None:
+    client = sync_fake.client(env={"SDK_MODE": "block"}, limits=FAST)
     stream = client.stream_prompt("hi", **ROUTE)
     assert next(stream).kind is EventKind.SESSION_CREATED
     closer = threading.Timer(0.2, client.close)
@@ -458,8 +467,8 @@ def test_consumer_stops_then_exits_with(fake: Fake) -> None:
     assert time.monotonic() - started < 5
 
 
-def test_second_consumer_is_stream_misuse(fake: Fake) -> None:
-    client = fake.client(env={"SDK_MODE": "block"}, limits=FAST)
+def test_second_consumer_is_stream_misuse(sync_fake: Fake) -> None:
+    client = sync_fake.client(env={"SDK_MODE": "block"}, limits=FAST)
     with client.stream_prompt("hi", **ROUTE) as stream:
         next(stream)
         errors: list[BaseException] = []
@@ -481,8 +490,8 @@ def test_second_consumer_is_stream_misuse(fake: Fake) -> None:
     assert len(errors) == 1
 
 
-def test_two_threads_share_one_client(fake: Fake) -> None:
-    client = fake.client()
+def test_two_threads_share_one_client(sync_fake: Fake) -> None:
+    client = sync_fake.client()
     results: list[str] = []
 
     def run() -> None:
@@ -551,3 +560,100 @@ def test_process_path_matches_in_memory_decoding(fake: Fake, name: str) -> None:
     except ObeyError as exc:
         text, code = (exc.partial.text if exc.partial else ""), exc.code
     assert (text, code) == (expected_text, expected_code)
+
+
+def test_record_larger_than_the_stream_reader_limit(fake: Fake) -> None:
+    result = fake.client(env={"SDK_MODE": "large"}).run_prompt("hi", **ROUTE)
+    assert result.text == "D" * (200 << 10)
+
+
+def test_keyboard_interrupt_inside_with_client_shuts_down_gracefully(fake: Fake) -> None:
+    client = fake.client(env={"SDK_MODE": "graceful"}, limits=FAST)
+    stream = client.stream_prompt("hi", **ROUTE)
+
+    def interrupted() -> None:
+        with client:
+            assert next(stream).kind is EventKind.SESSION_CREATED
+            raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        interrupted()
+    with pytest.raises(ObeyCanceledError) as caught:
+        stream.result()
+    assert caught.value.partial is not None
+    assert caught.value.partial.cleanup is CleanupDisposition.STOPPED
+
+
+def test_wait_returns_only_after_the_reader_thread_ends(
+    sync_fake: Fake, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    original = Process._publish
+
+    def slow_publish(self: Process, exit_code: int, read_error: BaseException | None) -> None:
+        original(self, exit_code, read_error)
+        time.sleep(0.3)
+
+    monkeypatch.setattr(Process, "_publish", slow_publish)
+    runner, process = start(sync_fake, "fixture:v1_success", Limits())
+    while process.drain_next() is not None:
+        pass
+    process.wait()
+    assert not process._pump.is_alive()
+    runner.close()
+
+
+INTERPRETER_EXIT = """
+import asyncio, sys
+from obey import AsyncClient, Client
+
+route = {"provider": "p", "model": "m"}
+if sys.argv[1] == "sync":
+    client = Client(sys.argv[2], env={"SDK_MODE": "block"})
+    stream = client.stream_prompt("hi", **route)
+    next(stream)
+else:
+    async def main():
+        client = AsyncClient(sys.argv[2], env={"SDK_MODE": "block"})
+        stream = await client.stream_prompt("hi", **route)
+        await stream.__anext__()
+        globals()["kept"] = client
+    asyncio.run(main())
+print("exiting", flush=True)
+"""
+
+
+@pytest.mark.parametrize("kind", ["sync", "async"])
+def test_interpreter_exit_without_close(sync_fake: Fake, kind: str) -> None:
+    env = {**os.environ, **sync_fake.env()}
+    started = time.monotonic()
+    done = subprocess.run(
+        [
+            sys.executable,
+            "-W",
+            "always::ResourceWarning",
+            "-c",
+            INTERPRETER_EXIT,
+            kind,
+            str(sync_fake.binary),
+        ],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=20,
+        check=False,
+    )
+    assert time.monotonic() - started < 10
+    assert done.returncode == 0, done.stderr
+    assert "exiting" in done.stdout
+    client_class = "Client" if kind == "sync" else "AsyncClient"
+    assert f"ResourceWarning: unclosed <obey.{client_class} binary=" in done.stderr
+    run = next(call for call in sync_fake.calls() if call["argv"][0] == "run")
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        try:
+            os.kill(run["pid"], 0)
+        except ProcessLookupError:
+            break
+        time.sleep(0.05)
+    else:
+        pytest.fail("child outlived the interpreter")

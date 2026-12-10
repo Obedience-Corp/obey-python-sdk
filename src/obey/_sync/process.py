@@ -84,6 +84,10 @@ class Runner:
             process._begin()
             return process
 
+    def active(self) -> bool:
+        with self._lock:
+            return bool(self._children)
+
     def _remove(self, process: Process) -> None:
         with self._lock:
             self._children.discard(process)
