@@ -46,7 +46,7 @@ class ObeyError(Exception):
         self.message = message
         self.operation = operation
         self.protocol = protocol
-        self.session = session
+        self.session = session if session and (session.camp_id or session.session_id) else None
         self.turn_id = turn_id or None
         self.idempotency_key = idempotency_key or None
         self.client_ref = client_ref or None

@@ -74,10 +74,13 @@ def prepare_run(
     prepared = replace(call, **merged)
     if prepared.provider.strip() == "" or prepared.model.strip() == "":
         raise ObeyError("invalid_options", "provider and model are required", operation="run")
-    if prepared.run_timeout is not None and (
-        not math.isfinite(prepared.run_timeout) or prepared.run_timeout < 0
-    ):
-        raise ObeyError("invalid_options", "negative timeout", operation="run")
+    if prepared.run_timeout is not None:
+        if not math.isfinite(prepared.run_timeout) or prepared.run_timeout < 0:
+            raise ObeyError("invalid_options", "negative timeout", operation="run")
+        try:
+            seconds_to_nanoseconds(prepared.run_timeout)
+        except ValueError as exc:
+            raise ObeyError("invalid_options", str(exc), operation="run") from exc
     try:
         encode_config(prepared.config)
     except ValueError as exc:

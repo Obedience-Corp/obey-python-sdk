@@ -84,6 +84,20 @@ READ_ERROR = names("read-error")
 RAW = names("raw", frozenset(SKIPPED))
 
 
+def floats(value: Any) -> list[float]:
+    if isinstance(value, float):
+        return [value]
+    if isinstance(value, dict):
+        return [f for item in value.values() for f in floats(item)]
+    if isinstance(value, list):
+        return [f for item in value for f in floats(item)]
+    return []
+
+
+def test_reencoding_is_lossless_because_no_fixture_has_a_float() -> None:
+    assert {name: floats(f) for name, f in FIXTURES.items() if floats(f)} == {}
+
+
 def test_every_fixture_is_classified() -> None:
     classified = [*DECODER, *SPECIAL_RECORDS, *DOCTOR, *TURN, *READ_ERROR, *RAW, *SKIPPED]
     assert sorted(classified) == sorted(FIXTURES)

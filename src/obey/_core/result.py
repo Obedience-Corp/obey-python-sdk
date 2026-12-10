@@ -127,7 +127,8 @@ class ResultBuilder:
         return r
 
     def _check_size(self, text: str) -> None:
-        if len(text.encode("utf-8")) > self.max_bytes:
+        # Go decodes a lone surrogate escape to U+FFFD, three bytes, as surrogatepass counts it.
+        if len(text.encode("utf-8", "surrogatepass")) > self.max_bytes:
             raise CoreError("output_limit", "result text exceeds the result byte limit")
 
     def _cleanup(self, r: Envelope, result: Result) -> CleanupDisposition | str:

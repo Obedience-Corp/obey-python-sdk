@@ -185,3 +185,9 @@ def test_refusals_happen_before_any_mutation() -> None:
     assert plan(owner, timers_v1, None).protocol.version == 1
     prompts = RunOptions(provider="p", model="m", timer_prompts_to_client=True)
     assert plan(prompts, timers_v1, None) == "unsupported_protocol"
+
+
+def test_run_timeout_beyond_go_duration_range_is_invalid_options() -> None:
+    with pytest.raises(ObeyError) as caught:
+        prepare_run(RunOptions(run_timeout=1e10), SessionOptions(provider="p", model="m"))
+    assert caught.value.code == "invalid_options"

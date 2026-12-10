@@ -38,3 +38,8 @@ def test_errors_work_with_context_managers_that_set_tracebacks() -> None:
     with pytest.raises(ObeyError) as caught, contextlib.ExitStack():
         raise ObeyCanceledError("canceled", operation="run")
     assert caught.value.__traceback__ is not None
+
+
+def test_empty_session_ref_becomes_none() -> None:
+    assert ObeyError("protocol_error", session=SessionRef("", "")).session is None
+    assert ObeyError("protocol_error", session=SessionRef("c", "")).session == SessionRef("c", "")

@@ -237,3 +237,28 @@ def test_nested_and_outer_diagnostics_share_retention_budget() -> None:
     assert err.code == "output_limit"
     assert len(result.diagnostics) == 2
     assert err.raw_record == nested
+
+
+def test_error_without_established_session_has_no_session() -> None:
+    _, err = ResultBuilder("obey.session.run", 1).finish(Outcome(exit_code=1))
+    assert err is not None
+    assert err.session is None
+
+
+def test_lone_surrogate_content_counts_like_go_replacement() -> None:
+    b = ResultBuilder("obey.session.run", 1, max_bytes=2)
+    b.add(
+        rec(
+            protocol="obey.session.run",
+            version=1,
+            type="session_created",
+            session_id="s",
+            campaign_id="c",
+        )
+    )
+    with pytest.raises(CoreError) as caught:
+        b.add(
+            b'{"protocol":"obey.session.run","version":1,"type":"assistant_content",'
+            b'"session_id":"s","content":"\\ud800","final":true}'
+        )
+    assert caught.value.code == "output_limit"
