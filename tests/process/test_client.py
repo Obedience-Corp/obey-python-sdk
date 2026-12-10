@@ -22,7 +22,6 @@ from support import CORPUS, Fake, doctor
 
 from obey import (
     CleanupDisposition,
-    Client,
     EventKind,
     Limits,
     ObeyCanceledError,
@@ -115,9 +114,9 @@ def test_constructor_rejects_missing_and_non_executable_binaries(fake: Fake) -> 
     assert negative.value.code == "invalid_options"
 
 
-def test_from_path_finds_obey_on_path(sync_fake: Fake, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("PATH", f"{sync_fake.root}{os.pathsep}{os.environ['PATH']}")
-    with Client.from_path(env=sync_fake.env()) as client:
+def test_from_path_finds_obey_on_path(fake: Fake, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PATH", f"{fake.root}{os.pathsep}{os.environ['PATH']}")
+    with fake.from_path() as client:
         assert client.run_prompt("hi", **ROUTE).text == "Done"
 
 
@@ -138,10 +137,10 @@ def test_exec_failure_after_construction_is_command_error(fake: Fake) -> None:
     assert fake.calls() == []
 
 
-def test_ignored_sigchld_does_not_hang(sync_fake: Fake) -> None:
+def test_ignored_sigchld_does_not_hang(fake: Fake) -> None:
     previous = signal.signal(signal.SIGCHLD, signal.SIG_IGN)
     try:
-        result = sync_fake.client().run_prompt("hi", **ROUTE)
+        result = fake.client().run_prompt("hi", **ROUTE)
     finally:
         signal.signal(signal.SIGCHLD, previous)
     assert result.text == "Done"
@@ -622,15 +621,16 @@ print("exiting", flush=True)
 """
 
 
+@pytest.mark.parametrize("warnings_filter", ["always", "error"])
 @pytest.mark.parametrize("kind", ["sync", "async"])
-def test_interpreter_exit_without_close(sync_fake: Fake, kind: str) -> None:
+def test_interpreter_exit_without_close(sync_fake: Fake, kind: str, warnings_filter: str) -> None:
     env = {**os.environ, **sync_fake.env()}
     started = time.monotonic()
     done = subprocess.run(
         [
             sys.executable,
             "-W",
-            "always::ResourceWarning",
+            f"{warnings_filter}::ResourceWarning",
             "-c",
             INTERPRETER_EXIT,
             kind,

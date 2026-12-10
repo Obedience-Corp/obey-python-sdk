@@ -364,6 +364,10 @@ class AsyncProcess:
             await self._stderr_task
             # The only waiter on the child.
             code = await self._proc.wait()
+            if code == 255 and _POSIX and signal.getsignal(signal.SIGCHLD) is signal.SIG_IGN:
+                # The kernel reaped the child, so asyncio reports a placeholder 255;
+                # report 0 as subprocess.Popen and the sync client do.
+                code = 0
             exit_code = -1 if code < 0 else code
         except BaseException as exc:
             read_error = read_error or exc
@@ -372,14 +376,10 @@ class AsyncProcess:
             await self._publish(exit_code, read_error)
 
     async def _publish(self, exit_code: int, read_error: BaseException | None) -> None:
-        if self._proc.returncode is None:
-            # Only when the loop cancelled the pump task, for example at asyncio.run()
-            # exit with a stream still open: never leave the child running.
-            warnings.warn(
-                f"unclosed {self._runner.owner}: its event loop ended a running child; killed it",
-                ResourceWarning,
-                stacklevel=1,
-            )
+        # Only when the loop cancelled the pump task, for example at asyncio.run()
+        # exit with a stream still open: never leave the child running.
+        orphaned = self._proc.returncode is None
+        if orphaned:
             self._signal(kill=True)
         self._reaped = True
         self._wake()
@@ -399,3 +399,10 @@ class AsyncProcess:
         self._runner._remove(self)
         self._done = True
         self._wake()
+        if orphaned:
+            # Last, so an error filter on the warning cannot skip the cleanup above.
+            warnings.warn(
+                f"unclosed {self._runner.owner}: its event loop ended a running child; killed it",
+                ResourceWarning,
+                stacklevel=1,
+            )

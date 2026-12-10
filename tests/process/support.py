@@ -63,9 +63,13 @@ class BlockingAsyncClient:
     threads use the sync client only; async-only behavior has its own tests.
     """
 
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        self.client = AsyncClient(*args, **kwargs)
+    def __init__(self, *args: Any, client: AsyncClient | None = None, **kwargs: Any) -> None:
+        self.client = client if client is not None else AsyncClient(*args, **kwargs)
         self.loop = asyncio.new_event_loop()
+
+    @classmethod
+    def from_path(cls, **kwargs: Any) -> BlockingAsyncClient:
+        return cls(client=AsyncClient.from_path(**kwargs))
 
     def run(self, coro: Coroutine[Any, Any, T]) -> T:
         return self.loop.run_until_complete(coro)
@@ -132,6 +136,13 @@ class Fake:
         """A ``Client``, or for the async parameter a ``BlockingAsyncClient``."""
         factory = Client if self.kind == "sync" else BlockingAsyncClient
         client = factory(str(self.binary), env=self.env(**(env or {})), **options)
+        self.clients.append(client)
+        return client
+
+    def from_path(self) -> Any:
+        """``Client.from_path`` or ``AsyncClient.from_path`` with the fake's environment."""
+        factory = Client if self.kind == "sync" else BlockingAsyncClient
+        client = factory.from_path(env=self.env())
         self.clients.append(client)
         return client
 

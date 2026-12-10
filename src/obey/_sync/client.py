@@ -37,8 +37,11 @@ _OPEN: weakref.WeakSet[Client] = weakref.WeakSet()
 
 @atexit.register
 def _close_at_exit() -> None:
-    for client in list(_OPEN):
-        client._at_exit()
+    # Clean up every client before warning, so an error filter on the warning
+    # cannot leave a child running.
+    unclosed = [client for client in list(_OPEN) if client._at_exit()]
+    for client in unclosed:
+        client._warn_at_exit()
 
 
 class Client:
@@ -103,10 +106,14 @@ class Client:
     def __repr__(self) -> str:
         return f"<obey.Client binary={self._core.binary!r}>"
 
-    def _at_exit(self) -> None:
-        if self._runner.active():
-            warnings.warn(f"unclosed {self!r} at exit; closing it", ResourceWarning, stacklevel=1)
-            self.close()
+    def _at_exit(self) -> bool:
+        if not self._runner.active():
+            return False
+        self.close()
+        return True
+
+    def _warn_at_exit(self) -> None:
+        warnings.warn(f"unclosed {self!r} at exit; closed it", ResourceWarning, stacklevel=1)
 
     def __del__(self) -> None:
         runner = getattr(self, "_runner", None)

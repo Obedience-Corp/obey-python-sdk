@@ -38,8 +38,11 @@ _OPEN: weakref.WeakSet[AsyncClient] = weakref.WeakSet()
 
 @atexit.register
 def _close_at_exit() -> None:
-    for client in list(_OPEN):
-        client._at_exit()
+    # Clean up every client before warning, so an error filter on the warning
+    # cannot leave a child running.
+    unclosed = [client for client in list(_OPEN) if client._at_exit()]
+    for client in unclosed:
+        client._warn_at_exit()
 
 
 class AsyncClient:
@@ -106,13 +109,17 @@ class AsyncClient:
     def __repr__(self) -> str:
         return f"<obey.AsyncClient binary={self._core.binary!r}>"
 
-    def _at_exit(self) -> None:
+    def _at_exit(self) -> bool:
         # No event loop runs at interpreter exit, so the graceful shutdown cannot.
-        if self._runner.active():
-            warnings.warn(
-                f"unclosed {self!r} at exit; killing its children", ResourceWarning, stacklevel=1
-            )
-            self._runner.kill_all()
+        if not self._runner.active():
+            return False
+        self._runner.kill_all()
+        return True
+
+    def _warn_at_exit(self) -> None:
+        warnings.warn(
+            f"unclosed {self!r} at exit; killed its children", ResourceWarning, stacklevel=1
+        )
 
     def __del__(self) -> None:
         runner = getattr(self, "_runner", None)
