@@ -10,9 +10,19 @@ The import name `obey` is also used by an unrelated PyPI package (`obey` 0.0.1, 
 
 ## Obey
 
-No Obey operation is implemented yet. The target is the Go SDK v0.3.0 behavior,
-which was verified against Obey 0.12.0. Support is decided from the capabilities
-the installed CLI and daemon advertise, never from a version number.
+The sync `Client` implements `capabilities`, `refresh_capabilities`, `status`,
+`run_prompt` and `stream_prompt`. These are verified against a fake `obey`
+executable (`just test process`), not yet against a real CLI and daemon. The
+target is the Go SDK v0.3.0 behavior, which was verified against Obey 0.12.0.
+Support is decided from the capabilities the installed CLI and daemon advertise,
+never from a version number.
+
+## Platforms
+
+Process handling is tested on Linux, in the container lane. On Windows there is
+no graceful shutdown step: on timeout, cancellation or close the SDK waits the
+shutdown grace for the CLI to exit, then kills it, and cleanup is unknown. This
+matches the Go SDK and is untested.
 
 ## Conformance corpus
 
@@ -31,6 +41,13 @@ transport.
   `type`). This package matches keys exactly.
 - Timestamps are `datetime` values with microsecond precision; Go keeps
   nanoseconds. Digits past the sixth are dropped.
+- Capabilities come from `obey doctor --json`, as in the Go SDK's client.
+  The Go SDK uses `doctor --json --capabilities-only` only for discovery.
+- A child ended by a signal reports exit code -1, as in Go.
+- After the shutdown grace the Go SDK force-closes the child's pipes. Python
+  cannot close a pipe under a blocked reader, so on POSIX the reader threads
+  wait on a wake pipe as well and stop when the child is killed. On Windows the
+  readers block until every holder of the pipe exits.
 - Raw payloads and error details are kept as parsed JSON values, not as the
   original bytes. Integers stay exact. The complete original record is kept as
   bytes in `Event.raw_record` and `ObeyError.raw_record`.

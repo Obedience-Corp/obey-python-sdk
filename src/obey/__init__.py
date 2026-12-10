@@ -1,8 +1,11 @@
 """Python client for the Obey daemon, through the installed ``obey`` CLI.
 
-Pre-release. The value types and errors are defined; no client API exists yet.
+Pre-release. The sync ``Client`` covers capabilities, status and one-shot
+prompts. Sessions, discovery and ``AsyncClient`` are not implemented yet.
 """
 
+from obey._sync.client import Client
+from obey._sync.stream import RunStream
 from obey._types import (
     Acceptance,
     ActivityHistoryEvent,
@@ -12,6 +15,7 @@ from obey._types import (
     Capabilities,
     CleanupDisposition,
     Completion,
+    DaemonStatus,
     Diagnostic,
     Event,
     EventKind,
@@ -46,7 +50,9 @@ __all__ = [
     "AttachMarker",
     "Capabilities",
     "CleanupDisposition",
+    "Client",
     "Completion",
+    "DaemonStatus",
     "Diagnostic",
     "Event",
     "EventKind",
@@ -60,6 +66,7 @@ __all__ = [
     "QueuedTurn",
     "Result",
     "RunOptions",
+    "RunStream",
     "SessionOptions",
     "SessionRef",
     "StreamFidelity",

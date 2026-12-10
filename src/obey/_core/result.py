@@ -67,6 +67,15 @@ class ResultBuilder:
     def result(self) -> Result:
         return self._result
 
+    @property
+    def failed_raw(self) -> bytes | None:
+        """The raw bytes of the record that failed ``add``, if one did."""
+        return self._failed_raw
+
+    def retain_cleanup(self, cleanup: str) -> None:
+        """Keep a matching cleanup confirmation seen after a protocol failure."""
+        self._result = replace(self._result, cleanup=cleanup_disposition(cleanup))
+
     def add(self, data: bytes) -> Envelope:
         """Apply one record. Raises CoreError; the builder stays usable for ``finish``."""
         projected: list[Event] = []

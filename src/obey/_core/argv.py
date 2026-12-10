@@ -31,6 +31,18 @@ _MERGED_STRINGS = (
 _MAX_DURATION_NS = (1 << 63) - 1
 
 
+# unicode.IsSpace in Go. Python's str.isspace also counts U+001C to U+001F.
+_GO_SPACE = frozenset(
+    "\t\n\v\f\r \x85\xa0\u1680\u2028\u2029\u202f\u205f\u3000"
+    + "".join(chr(c) for c in range(0x2000, 0x200B))
+)
+
+
+def go_blank(value: str) -> bool:
+    """Whether Go's ``strings.TrimSpace(value) == ""``."""
+    return all(c in _GO_SPACE for c in value)
+
+
 def merge_session(base: SessionOptions, override: SessionOptions) -> dict[str, Any]:
     """Go ``mergeSession``: a non-empty override field wins, empty selects the default.
 
@@ -72,7 +84,7 @@ def prepare_run(
     if call.camp == "" and client_camp != "":
         merged["camp"] = client_camp
     prepared = replace(call, **merged)
-    if prepared.provider.strip() == "" or prepared.model.strip() == "":
+    if go_blank(prepared.provider) or go_blank(prepared.model):
         raise ObeyError("invalid_options", "provider and model are required", operation="run")
     if prepared.run_timeout is not None:
         if not math.isfinite(prepared.run_timeout) or prepared.run_timeout < 0:

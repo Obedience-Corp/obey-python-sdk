@@ -339,6 +339,20 @@ class Capabilities:
         return support is not None and support.protocol == protocol and version in support.versions
 
 
+@dataclass(frozen=True, slots=True)
+class DaemonStatus:
+    """The daemon's Ping response. ``features`` holds the boolean daemon capabilities.
+
+    ``raw`` is the CLI record that carried the response.
+    """
+
+    version: str
+    hostname: str
+    capabilities_present: bool
+    features: Mapping[str, bool]
+    raw: bytes
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SessionOptions:
     provider: str = ""

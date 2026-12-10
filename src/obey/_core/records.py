@@ -20,6 +20,11 @@ class RecordSplitter:
         self._pending = bytearray()
         self._failed = False
 
+    @property
+    def failed(self) -> bool:
+        """Whether the limit was exceeded; records returned with the failure are complete."""
+        return self._failed
+
     def _limit(self, records: list[bytes]) -> list[bytes]:
         self._failed = True
         self._pending.clear()

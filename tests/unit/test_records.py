@@ -47,7 +47,9 @@ def test_limit_across_fragments_without_newline() -> None:
 
 def test_records_before_an_oversized_one_are_kept_then_the_limit_is_raised() -> None:
     splitter = RecordSplitter(8)
+    assert not splitter.failed
     assert splitter.feed(b"ok\n" + b"x" * 20) == [b"ok"]
+    assert splitter.failed
     with pytest.raises(CoreError):
         splitter.feed(b"\n")
     with pytest.raises(CoreError):

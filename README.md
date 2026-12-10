@@ -5,11 +5,11 @@ activity, and durable sessions that keep running after your process exits.
 
 > **Status: pre-release, in development.** The package is not yet published to
 > PyPI, and the API may change before 1.0. No release exists yet. Today the
-> repository holds the protocol core, the value types and the error types; the
-> `Client` lands next and `AsyncClient` after it. The examples show the planned
-> API. One-shot prompts and discovery are planned for 0.1; sessions, turns,
-> approvals and observation for 0.2; session timers for 0.3. See the release
-> column in [API overview](#api-overview).
+> sync `Client` runs one-shot prompts and reads capabilities and daemon status;
+> discovery, sessions and `AsyncClient` land next. Examples that use anything
+> else show the planned API. One-shot prompts and discovery are planned for
+> 0.1; sessions, turns, approvals and observation for 0.2; session timers for
+> 0.3. See the release column in [API overview](#api-overview).
 
 ## What Obey is
 
@@ -184,7 +184,9 @@ session.respond_approval(
 ## API overview
 
 `Client` and `AsyncClient` have the same methods; async methods are coroutines.
-The release column is the planned release; none of these methods exists yet.
+The release column is the planned release. On `Client`, `capabilities`,
+`refresh_capabilities`, `status`, `run_prompt` and `stream_prompt` exist today;
+the rest does not yet.
 
 | Workflow | API | Planned release |
 | --- | --- | --- |
@@ -271,4 +273,6 @@ same contract.
 
 Requires [uv](https://docs.astral.sh/uv/) and [just](https://just.systems/).
 `just --list` shows the recipes: `build`, `lint`, `test unit`,
-`test conformance` and `conformance check`.
+`test conformance`, `test process` and `conformance check`. `test process`
+runs the subprocess tests against a fake `obey` in a disposable Docker
+container with the source mounted read-only.
