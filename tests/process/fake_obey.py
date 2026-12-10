@@ -6,10 +6,13 @@ SDK_CORPUS       conformance fixture directory
 SDK_DOCTOR       doctor document to print; SDK_DOCTOR_EXIT its exit status (default 1)
 SDK_FEATURES     JSON object of daemon features for ``status`` (default: all live features)
 SDK_STATUS_MODE  ``garbage`` prints an invalid record
+SDK_CATALOG_MODE discovery behavior: ``normal``, ``legacy``, ``health-fallback``, ``block``,
+                 ``malformed``, ``oversize``, ``timeout``, ``canceled``, ``version``,
+                 ``wrong-provider``, ``missing-requirement``, ``nonzero``
 SDK_MODE         run behavior: ``fixture:<name>`` (default ``fixture:v1_success``),
-                 ``block``, ``ignore-term``, ``flood``, ``oversize``, ``oversize-cleanup``,
-                 ``term-flood``, ``bad-then-good``, ``v2-no-receipt``, ``bad-utf8``, ``fragment``,
-                 ``stderr``
+                 ``block``, ``graceful``, ``slow-cleanup``, ``ignore-term``, ``flood``,
+                 ``oversize``, ``oversize-cleanup``, ``term-flood``, ``bad-then-good``,
+                 ``v2-no-receipt``, ``bad-utf8``, ``fragment``, ``large``, ``stderr``
 """
 
 from __future__ import annotations
@@ -66,6 +69,147 @@ def on_term(_signum: int, _frame: FrameType | None) -> None:
     os._exit(7)
 
 
+CATALOG_DOCTOR = {
+    "schema": "obey.doctor",
+    "version": 3,
+    "status": "unknown",
+    "checks": [],
+    "capabilities": {
+        "provider_list": {"protocol": "obey.providers.list", "versions": [1]},
+        "provider_models": {"protocol": "obey.providers.models", "versions": [1]},
+        "provider_check": {"protocol": "obey.providers.check", "versions": [1]},
+    },
+}
+
+
+def header(name: str) -> dict[str, Any]:
+    return {
+        "schema": name,
+        "version": 1,
+        "observed_at": "2026-10-30T00:00:00Z",
+        "daemon_version": "0.5.0",
+    }
+
+
+def capabilities_only(mode: str) -> int:
+    if mode == "legacy":
+        os.write(2, b"unknown flag: --capabilities-only\n")
+        return 2
+    document = dict(CATALOG_DOCTOR)
+    if mode == "health-fallback":
+        document["status"] = "pass"
+    emit(document)
+    return 0
+
+
+def catalog(args: list[str], mode: str, calls: int) -> int:
+    name = "obey.providers.list"
+    if args[1:2] == ["models"]:
+        name = "obey.providers.models"
+    if args[1:2] == ["check"]:
+        name = "obey.providers.check"
+    if mode == "block":
+        time.sleep(30)
+        return 0
+    if mode == "malformed":
+        out(b"{bad\n")
+        return 0
+    if mode == "oversize":
+        out(b"x" * 8192 + b"\n")
+        return 0
+    if mode in ("timeout", "canceled"):
+        emit(
+            {
+                "schema": "obey.machine.error",
+                "version": 1,
+                "operation": name,
+                "code": mode,
+                "message": "Fixture failure",
+            }
+        )
+        return 2
+    head = header(name)
+    if mode == "version":
+        head["version"] = 99
+    provider = "other-profile" if mode == "wrong-provider" else "profile-a"
+    joined = " ".join(args)
+    if name == "obey.providers.list":
+        emit(
+            {
+                **head,
+                "default_provider": "profile-a",
+                "default_model": "model-a",
+                "providers": [
+                    {
+                        "id": "profile-a",
+                        "display_name": "Profile A",
+                        "type": "openai",
+                        "revision": "r1",
+                        "default_model": "model-a",
+                        "enabled": True,
+                        "health": "unknown",
+                        "model_discovery": None,
+                        "model_refresh": None,
+                    }
+                ],
+                "diagnostics": [],
+            }
+        )
+    elif name == "obey.providers.models":
+        emit(
+            {
+                **head,
+                "provider_id": provider,
+                "provider_revision": "r1",
+                "default_model": None,
+                "catalog_source": "live",
+                "catalog_state": "fresh",
+                "fetched_at": None,
+                "exhaustive": None,
+                "models": [
+                    {
+                        "id": f"model-{calls}",
+                        "display_name": "Fixture model",
+                        "tools_off": None,
+                        "assistant_deltas": None,
+                    }
+                ],
+                "diagnostics": [],
+            }
+        )
+    else:
+        checks = [
+            {"stage": "cli", "code": "provider_check", "state": "ready"},
+            {"stage": "daemon", "code": "daemon_reachable", "state": "ready"},
+            {"stage": "provider", "code": "provider_catalog_reachable", "state": "ready"},
+            {"stage": "model", "code": "model_advertised", "state": "ready"},
+        ]
+        if "--tools off" in joined:
+            checks.append(
+                {"stage": "requirements", "code": "tools_off_unsupported", "state": "unsupported"}
+            )
+        else:
+            checks.append(
+                {"stage": "requirements", "code": "daemon_managed_tools", "state": "ready"}
+            )
+        if "--require-live-events" in joined:
+            checks.append(
+                {"stage": "requirements", "code": "live_events_unsupported", "state": "unsupported"}
+            )
+        if mode == "missing-requirement":
+            checks = checks[:4]
+        emit(
+            {
+                **head,
+                "provider_id": provider,
+                "model_id": "model-a",
+                "fidelity": "final_only",
+                "checks": checks,
+            }
+        )
+    return 9 if mode == "nonzero" else 0
+
+
 def doctor() -> int:
     text = os.environ.get("SDK_DOCTOR")
     if text is None:
@@ -100,6 +244,32 @@ def run(mode: str) -> int:
         signal.signal(signal.SIGTERM, on_term)
         emit(run_record("session_created", session_id="s1", campaign_id="c1"))
         sleep_forever()
+    if mode in ("graceful", "slow-cleanup"):
+        delay = 0.05 if mode == "graceful" else 20.0
+
+        def confirm(_signum: int, _frame: FrameType | None) -> None:
+            time.sleep(delay)
+            emit(run_record("error", session_id="s1", code="canceled", message="cancelled"))
+            emit(
+                run_record(
+                    "terminal",
+                    session_id="s1",
+                    campaign_id="c1",
+                    status="canceled",
+                    cleanup="stopped",
+                )
+            )
+            os._exit(7)
+
+        signal.signal(signal.SIGTERM, confirm)
+        emit(run_record("session_created", session_id="s1", campaign_id="c1"))
+        sleep_forever()
+    if mode == "large":
+        text = "D" * (200 << 10)
+        for record in fixture("v1_success")["records"]:
+            encoded = json.dumps(record, separators=(",", ":")).encode()
+            out(encoded.replace(b'"Done"', json.dumps(text).encode()) + b"\n")
+        return 0
     if mode == "ignore-term":
         signal.signal(signal.SIGTERM, signal.SIG_IGN)
         emit(run_record("session_created", session_id="s1", campaign_id="c1"))
@@ -188,8 +358,15 @@ def main() -> int:
             f.write(json.dumps(entry) + "\n")
     if len(args) > 1 and args[0] == "--socket":
         args = args[2:]
+    catalog_mode = os.environ.get("SDK_CATALOG_MODE", "normal")
+    if args[:1] == ["doctor"] and "--capabilities-only" in args:
+        return capabilities_only(catalog_mode)
     if args[:1] == ["doctor"]:
         return doctor()
+    if args[:1] == ["providers"]:
+        history = Path(ledger).read_text() if ledger else ""
+        calls = history.count('"providers"')
+        return catalog(args, catalog_mode, calls)
     if args[:1] == ["status"]:
         return status()
     if args[:1] == ["run"]:
