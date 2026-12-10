@@ -6,6 +6,8 @@ Pre-release. This page records what the package supports as slices land.
 
 Python 3.11 or newer. No runtime dependencies.
 
+The import name `obey` is also used by an unrelated PyPI package (`obey` 0.0.1, 2022); the owner decides whether to keep it.
+
 ## Obey
 
 No Obey operation is implemented yet. The target is the Go SDK v0.3.0 behavior,
