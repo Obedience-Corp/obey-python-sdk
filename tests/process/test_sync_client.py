@@ -27,7 +27,8 @@ from obey import (
 )
 from obey._core.errors import CoreError
 from obey._core.result import Outcome, ResultBuilder
-from obey._sync.process import Canceled, Process, Runner
+from obey._outcome import Canceled
+from obey._sync.process import Process, Runner
 
 FAST = Limits(shutdown_grace=2.0)
 LIVE = {"chat_surfaces": True, "durable_turns": True, "turn_identity": True}

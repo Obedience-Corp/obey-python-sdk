@@ -414,3 +414,122 @@ class Limits:
             event_queue_size=self.event_queue_size or 16,
             shutdown_grace=self.shutdown_grace or 10.0,
         )
+
+
+class CheckState(StrEnum):
+    """Readiness and health states. Unknown future states are kept as plain strings."""
+
+    READY = "ready"
+    UNAVAILABLE = "unavailable"
+    UNSUPPORTED = "unsupported"
+    UNKNOWN = "unknown"
+
+
+class ToolPolicy(StrEnum):
+    DAEMON_MANAGED = "daemon"
+    OFF = "off"
+
+
+@dataclass(frozen=True, slots=True)
+class DiscoveryDiagnostic:
+    code: str
+    scope: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ProviderInfo:
+    id: str
+    display_name: str
+    type: str
+    revision: str
+    default_model: str
+    enabled: bool
+    health: CheckState | str
+    model_discovery: bool | None
+    model_refresh: bool | None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ProviderCatalog:
+    """Daemon-owned routing metadata. ``raw`` is the CLI document."""
+
+    schema: str
+    version: int
+    observed_at: datetime | None
+    daemon_version: str
+    default_provider: str | None
+    default_model: str | None
+    providers: tuple[ProviderInfo, ...]
+    diagnostics: tuple[DiscoveryDiagnostic, ...]
+    raw: bytes
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ModelInfo:
+    id: str
+    display_name: str
+    tools_off: bool | None
+    assistant_deltas: bool | None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ModelCatalog:
+    schema: str
+    version: int
+    observed_at: datetime | None
+    daemon_version: str
+    provider_id: str
+    provider_revision: str
+    default_model: str | None
+    source: str
+    state: str
+    fetched_at: datetime | None
+    exhaustive: bool | None
+    models: tuple[ModelInfo, ...]
+    diagnostics: tuple[DiscoveryDiagnostic, ...]
+    raw: bytes
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PreflightRequest:
+    """``camp`` and ``working_directory`` are refused: the CLI cannot check them yet."""
+
+    provider: str
+    model: str = ""
+    camp: str = ""
+    working_directory: str = ""
+    tool_policy: ToolPolicy | str = ""
+    require_live_events: bool = False
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ReadinessCheck:
+    stage: str
+    code: str
+    state: CheckState | str
+    remediation: str = ""
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Readiness:
+    """A preflight snapshot. It is not a reservation or proof that inference will work."""
+
+    schema: str
+    version: int
+    observed_at: datetime | None
+    daemon_version: str
+    provider_id: str
+    model_id: str
+    fidelity: StreamFidelity | str
+    checks: tuple[ReadinessCheck, ...]
+    raw: bytes
+
+    @property
+    def has_failures(self) -> bool:
+        """Any explicit unavailable or unsupported check. Unknown is not a failure."""
+        return any(c.state in (CheckState.UNAVAILABLE, CheckState.UNSUPPORTED) for c in self.checks)
+
+    @property
+    def ready(self) -> bool:
+        """Every reported check is ready, and there is at least one."""
+        return bool(self.checks) and all(c.state == CheckState.READY for c in self.checks)
