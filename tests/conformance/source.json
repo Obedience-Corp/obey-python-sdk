@@ -1,0 +1,7 @@
+{
+  "repository": "Obedience-Corp/obey-go-sdk",
+  "tag": "v0.3.0",
+  "commit": "4277561a9d25c01b0be8760964e6f082ec0b3a62",
+  "path": "internal/protocol/testdata",
+  "copied": "git archive of path at commit; fixtures/ and manifest.json are byte-identical"
+}
