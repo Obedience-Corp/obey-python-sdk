@@ -23,97 +23,25 @@ import threading
 import time
 from collections import deque
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
 
 from obey._core._json import go_text
 from obey._core.errors import CoreError
 from obey._core.records import RecordSplitter
-from obey._core.result import Outcome
+from obey._outcome import (
+    SHUTDOWN_RECORD_OVERHEAD,
+    Canceled,
+    DeadlineExceeded,
+    OutputLimit,
+    PipesAbandoned,
+    ProcessOutcome,
+    RunnerClosed,
+    Signal,
+    Stopped,
+)
 from obey._types import Limits
 
-SHUTDOWN_RECORD_OVERHEAD = 64
 _CHUNK = 32 << 10
 _POSIX = os.name == "posix"
-
-
-class Canceled(Exception):
-    """The caller, the stream or the client canceled the process."""
-
-
-class DeadlineExceeded(Exception):
-    """The caller deadline passed."""
-
-
-class OutputLimit(Exception):
-    """A record or the shutdown spool exceeded its byte limit."""
-
-
-class RunnerClosed(Exception):
-    """The runner was closed before the process started."""
-
-
-class PipesAbandoned(OSError):
-    """Pipes were abandoned after a forced kill because something still held them."""
-
-
-class Stopped(Exception):
-    """Raised by ``Process.next`` when the process was canceled before the queue ended."""
-
-    def __init__(self, cause: BaseException) -> None:
-        super().__init__(str(cause))
-        self.cause = cause
-
-
-@dataclass(frozen=True, slots=True)
-class ProcessOutcome:
-    """How the child ended. ``exit_code`` is -1 for a child ended by a signal, as in Go."""
-
-    exit_code: int
-    stderr_tail: str
-    cause: BaseException | None = None
-    read_error: BaseException | None = None
-
-    def _errors(self) -> tuple[BaseException, ...]:
-        return tuple(e for e in (self.cause, self.read_error) if e is not None)
-
-    @property
-    def timed_out(self) -> bool:
-        return any(isinstance(e, DeadlineExceeded) for e in self._errors())
-
-    @property
-    def canceled(self) -> bool:
-        return any(isinstance(e, Canceled) for e in self._errors())
-
-    @property
-    def output_limit(self) -> bool:
-        return any(isinstance(e, OutputLimit) for e in self._errors())
-
-    @property
-    def failure(self) -> BaseException | None:
-        for e in self._errors():
-            if not isinstance(e, Canceled | DeadlineExceeded | OutputLimit):
-                return e
-        return None
-
-    @property
-    def ok(self) -> bool:
-        """Go ``Outcome.Err == nil``: no cause, no read error and exit status 0."""
-        return not self._errors() and self.exit_code == 0
-
-    @property
-    def exit_only(self) -> bool:
-        """The only failure is the exit status (Go ``exitOnly``)."""
-        return not self._errors() and self.exit_code != 0
-
-    def core(self) -> Outcome:
-        return Outcome(
-            exit_code=self.exit_code,
-            stderr_tail=self.stderr_tail,
-            timed_out=self.timed_out,
-            canceled=self.canceled,
-            output_limit=self.output_limit,
-            failure=self.failure,
-        )
 
 
 class Runner:
@@ -156,6 +84,10 @@ class Runner:
             self._children.add(process)
             process._begin()
             return process
+
+    def active(self) -> bool:
+        with self._lock:
+            return bool(self._children)
 
     def _remove(self, process: Process) -> None:
         with self._lock:
@@ -269,6 +201,43 @@ class Process:
                     break
                 self._cond.wait()
         return self._after_queue()
+
+    def poll(self, timeout: float) -> bytes | Signal:
+        """The next drained record within ``timeout`` seconds, or a ``Signal``.
+
+        ``STOPPED`` once the process was canceled or its deadline passed, even if
+        the child is still cleaning up.
+        """
+        end = time.monotonic() + timeout
+        with self._cond:
+            while True:
+                if self._queue:
+                    record = self._queue.popleft()
+                    self._cond.notify_all()
+                    return record
+                if self._cause is not None:
+                    return Signal.STOPPED
+                if self._queue_closed:
+                    break
+                remaining = end - time.monotonic()
+                if remaining <= 0:
+                    return Signal.TICK
+                self._cond.wait(remaining)
+        last = self._after_queue()
+        return Signal.EOF if last is None else last
+
+    def set_deadline(self, deadline: float | None) -> None:
+        with self._cond:
+            self._deadline = deadline
+            self._cond.notify_all()
+
+    def finish(self, cause: BaseException) -> ProcessOutcome:
+        """Cancel with ``cause`` unless already ended, drain everything and wait."""
+        if not self.finished:
+            self.cancel(cause)
+        while self.drain_next() is not None:
+            pass
+        return self.wait()
 
     def _after_queue(self) -> bytes | None:
         with self._cond:

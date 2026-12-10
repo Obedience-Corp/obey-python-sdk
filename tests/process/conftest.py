@@ -68,18 +68,35 @@ def leak_check(hard_limit: None) -> Iterator[None]:
     yield
     # No grace here: every SDK path joins its threads and reaps its child before returning.
     assert _children() == [], "child process left behind"
-    assert set(threading.enumerate()) - threads == set(), "thread left behind"
+    extra = set(threading.enumerate()) - threads
+    for thread in extra:
+        # Python 3.11's asyncio child watcher thread delivers the exit status and
+        # then ends on its own; the child is already reaped (checked above).
+        if thread.name.startswith("asyncio-waitpid-"):
+            thread.join(5)
+    assert {t for t in extra if t.is_alive()} == set(), "thread left behind"
     assert _fds() - fds == set(), "pipe left open"
 
 
-@pytest.fixture
-def fake(leak_check: None, tmp_path: Path) -> Iterator[Fake]:
-    binary = tmp_path / "obey"
+def _make_fake(root: Path, kind: str) -> Iterator[Fake]:
+    binary = root / "obey"
     binary.write_text(
         f"#!{sys.executable}\nimport runpy\nrunpy.run_path({str(FAKE)!r}, run_name='__main__')\n"
     )
     binary.chmod(0o755)
-    fake = Fake(tmp_path)
+    fake = Fake(root, kind)
     yield fake
     for client in fake.clients:
-        client.close()
+        getattr(client, "dispose", client.close)()
+
+
+@pytest.fixture(params=["sync", "async"])
+def fake(request: pytest.FixtureRequest, leak_check: None, tmp_path: Path) -> Iterator[Fake]:
+    """The fake executable, once with ``Client`` and once with ``AsyncClient``."""
+    yield from _make_fake(tmp_path, request.param)
+
+
+@pytest.fixture
+def sync_fake(leak_check: None, tmp_path: Path) -> Iterator[Fake]:
+    """The fake executable for scenarios that only exist for ``Client``, such as threads."""
+    yield from _make_fake(tmp_path, "sync")

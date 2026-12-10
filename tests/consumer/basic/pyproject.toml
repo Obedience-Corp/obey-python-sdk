@@ -1,0 +1,6 @@
+[project]
+name = "obey-sdk-consumer"
+version = "0.0.0"
+description = "A standalone consumer of the obey-sdk wheel for the consumer lane"
+requires-python = ">=3.11"
+dependencies = ["obey-sdk"]
