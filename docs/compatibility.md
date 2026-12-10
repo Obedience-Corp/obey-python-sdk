@@ -56,6 +56,13 @@ transport.
 - Raw payloads and error details are kept as parsed JSON values, not as the
   original bytes. Integers stay exact. The complete original record is kept as
   bytes in `Event.raw_record` and `ObeyError.raw_record`.
+- Go returns a partial `*Turn` or `*Session` together with an error from
+  `Send` and `CreateSession`. Python raises `ObeyError`; the identity the
+  daemon reported is on the error (`turn_id`, `session`, `idempotency_key`),
+  so `client.open_turn(TurnRef(...))` recovers it.
+- `Approval.raw` holds the parsed pending approval object; Go keeps its bytes.
+  When one approval or a cancel snapshot is rejected, `raw_record` is that
+  object re-encoded as compact JSON, not the CLI's original bytes.
 - Discovery results carry the catalog metadata (`schema`, `version`,
   `observed_at`, `daemon_version`) as fields of each result; Go embeds a
   `CatalogMetadata` struct.

@@ -10,25 +10,31 @@ import os
 import warnings
 import weakref
 from collections.abc import Mapping
+from dataclasses import replace
 from types import TracebackType
 from typing import Any, TypeVar
 
 from obey._async.process import AsyncProcess, AsyncRunner
+from obey._async.session import AsyncEventStream, AsyncSession, AsyncTurn
 from obey._async.stream import AsyncRunStream
-from obey._ops import Call, ClientCore, Op, deadline_from, start_error
-from obey._outcome import DeadlineExceeded, ProcessOutcome, RunnerClosed
+from obey._ops import Call, ClientCore, Effect, Op, Open, Poll, Rearm, deadline_from, start_error
+from obey._outcome import Canceled, DeadlineExceeded, ProcessOutcome, RunnerClosed
 from obey._run_state import RunState
+from obey._session_ops import SessionOps
 from obey._types import (
     Capabilities,
     DaemonStatus,
     Limits,
     ModelCatalog,
+    ObserveOptions,
     PreflightRequest,
     ProviderCatalog,
     Readiness,
     Result,
     RunOptions,
     SessionOptions,
+    SessionRef,
+    TurnRef,
 )
 from obey.errors import ObeyError
 
@@ -75,6 +81,7 @@ class AsyncClient:
             limits=limits,
         )
         self._runner = AsyncRunner(self._core.binary, self._core.limits, repr(self))
+        self._sessions = SessionOps(self._core)
         _OPEN.add(self)
         self._loop: asyncio.AbstractEventLoop | None = None
 
@@ -160,6 +167,21 @@ class AsyncClient:
         except (DeadlineExceeded, RunnerClosed, OSError) as exc:
             raise start_error(exc) from exc
 
+    async def _effect(self, effect: Effect, handles: list[AsyncProcess]) -> Any:
+        if isinstance(effect, Call):
+            return await self._call(effect)
+        if isinstance(effect, Open):
+            handle = await self._start(effect.args, None, effect.deadline)
+            handles.append(handle)
+            return handle
+        if isinstance(effect, Poll):
+            process: AsyncProcess = effect.handle
+            return await process.guard(process.poll(effect.timeout))
+        if isinstance(effect, Rearm):
+            effect.handle.set_deadline(effect.deadline)
+            return None
+        return await effect.handle.finish(Canceled("operation ended"))
+
     async def _call(self, call: Call) -> ProcessOutcome:
         process = await self._start(call.args, call.stdin, call.deadline)
 
@@ -175,18 +197,23 @@ class AsyncClient:
 
     async def _drive(self, op: Op[T]) -> T:
         self._bind()
+        handles: list[AsyncProcess] = []
         try:
-            call = next(op)
+            effect = next(op)
             while True:
                 try:
-                    outcome = await self._call(call)
+                    value = await self._effect(effect, handles)
                 except ObeyError as exc:
-                    call = op.throw(exc)
+                    effect = op.throw(exc)
                 else:
-                    call = op.send(outcome)
+                    effect = op.send(value)
         except StopIteration as stop:
-            value: T = stop.value
-            return value
+            result: T = stop.value
+            return result
+        finally:
+            op.close()
+            for handle in handles:
+                await asyncio.shield(handle.finish(Canceled("operation ended")))
 
     async def capabilities(self, *, timeout: float | None = None) -> Capabilities:
         """The CLI's advertised protocols, cached per client by executable identity."""
@@ -220,6 +247,42 @@ class AsyncClient:
     ) -> Readiness:
         """Check a provider and model before running. A snapshot, not a reservation."""
         return await self._drive(self._core.preflight(request, timeout))
+
+    async def create_session(
+        self,
+        *,
+        timeout: float | None = None,
+        options: SessionOptions | None = None,
+        **fields: Any,
+    ) -> AsyncSession:
+        """Create a daemon-owned session. Never retried; it outlives this client."""
+        call = replace(options if options is not None else SessionOptions(), **fields)
+        deadline = deadline_from(timeout, "session.create")
+        ref = await self._drive(self._sessions.create_session(call, deadline))
+        return AsyncSession(self, ref)
+
+    async def open_session(self, ref: SessionRef, *, timeout: float | None = None) -> AsyncSession:
+        """Reopen a session by its exact camp and session IDs."""
+        deadline = deadline_from(timeout, "session.open")
+        return AsyncSession(self, await self._drive(self._sessions.open_session(ref, deadline)))
+
+    async def open_turn(self, ref: TurnRef, *, timeout: float | None = None) -> AsyncTurn:
+        """Reopen an accepted turn by reference, checking that it exists."""
+        deadline = deadline_from(timeout, "turn.open")
+        return AsyncTurn(self, await self._drive(self._sessions.open_turn(ref, deadline)), None)
+
+    async def observe(
+        self,
+        *,
+        timeout: float | None = None,
+        options: ObserveOptions | None = None,
+        **fields: Any,
+    ) -> AsyncEventStream:
+        """Stream activity across a camp's sessions. Closing it detaches only."""
+        call = replace(options if options is not None else ObserveOptions(), **fields)
+        deadline = deadline_from(timeout, "observe")
+        spec = await self._drive(self._sessions.observe(call, deadline))
+        return await AsyncEventStream.start(self, spec, deadline)
 
     async def stream_prompt(
         self,

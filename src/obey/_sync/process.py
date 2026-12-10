@@ -35,6 +35,7 @@ from obey._outcome import (
     PipesAbandoned,
     ProcessOutcome,
     RunnerClosed,
+    Signal,
     Stopped,
 )
 from obey._types import Limits
@@ -200,6 +201,43 @@ class Process:
                     break
                 self._cond.wait()
         return self._after_queue()
+
+    def poll(self, timeout: float) -> bytes | Signal:
+        """The next drained record within ``timeout`` seconds, or a ``Signal``.
+
+        ``STOPPED`` once the process was canceled or its deadline passed, even if
+        the child is still cleaning up.
+        """
+        end = time.monotonic() + timeout
+        with self._cond:
+            while True:
+                if self._queue:
+                    record = self._queue.popleft()
+                    self._cond.notify_all()
+                    return record
+                if self._cause is not None:
+                    return Signal.STOPPED
+                if self._queue_closed:
+                    break
+                remaining = end - time.monotonic()
+                if remaining <= 0:
+                    return Signal.TICK
+                self._cond.wait(remaining)
+        last = self._after_queue()
+        return Signal.EOF if last is None else last
+
+    def set_deadline(self, deadline: float | None) -> None:
+        with self._cond:
+            self._deadline = deadline
+            self._cond.notify_all()
+
+    def finish(self, cause: BaseException) -> ProcessOutcome:
+        """Cancel with ``cause`` unless already ended, drain everything and wait."""
+        if not self.finished:
+            self.cancel(cause)
+        while self.drain_next() is not None:
+            pass
+        return self.wait()
 
     def _after_queue(self) -> bytes | None:
         with self._cond:

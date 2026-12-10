@@ -1,19 +1,25 @@
 """Python client for the Obey daemon, through the installed ``obey`` CLI.
 
 Pre-release. ``Client`` and ``AsyncClient`` cover capabilities, status,
-discovery and one-shot prompts. Sessions are not implemented yet.
+discovery, one-shot prompts, sessions, turns, approvals and observation.
+Session timers are not implemented yet.
 """
 
 from obey._async.client import AsyncClient
+from obey._async.session import AsyncEventStream, AsyncSession, AsyncTurn
 from obey._async.stream import AsyncRunStream
 from obey._sync.client import Client
+from obey._sync.session import EventStream, Session, Turn
 from obey._sync.stream import RunStream
 from obey._types import (
     Acceptance,
     ActivityHistoryEvent,
     ActivityHistoryPage,
     Approval,
+    ApprovalDecision,
     AttachMarker,
+    AttachOptions,
+    CancelResult,
     Capabilities,
     CheckState,
     CleanupDisposition,
@@ -27,6 +33,7 @@ from obey._types import (
     MessageDelta,
     ModelCatalog,
     ModelInfo,
+    ObserveOptions,
     PreflightRequest,
     ProtocolSupport,
     ProtocolVersion,
@@ -37,6 +44,7 @@ from obey._types import (
     ReadinessCheck,
     Result,
     RunOptions,
+    SendOptions,
     SessionOptions,
     SessionRef,
     StreamFidelity,
@@ -46,6 +54,7 @@ from obey._types import (
     ToolPolicy,
     ToolResult,
     TranscriptEntry,
+    TranscriptOptions,
     TranscriptPage,
     TurnRef,
     TurnState,
@@ -59,9 +68,15 @@ __all__ = [
     "ActivityHistoryEvent",
     "ActivityHistoryPage",
     "Approval",
+    "ApprovalDecision",
     "AsyncClient",
+    "AsyncEventStream",
     "AsyncRunStream",
+    "AsyncSession",
+    "AsyncTurn",
     "AttachMarker",
+    "AttachOptions",
+    "CancelResult",
     "Capabilities",
     "CheckState",
     "CleanupDisposition",
@@ -72,6 +87,7 @@ __all__ = [
     "DiscoveryDiagnostic",
     "Event",
     "EventKind",
+    "EventStream",
     "Limits",
     "MessageDelta",
     "ModelCatalog",
@@ -79,6 +95,7 @@ __all__ = [
     "ObeyCanceledError",
     "ObeyError",
     "ObeyTimeoutError",
+    "ObserveOptions",
     "PreflightRequest",
     "ProtocolSupport",
     "ProtocolVersion",
@@ -90,6 +107,8 @@ __all__ = [
     "Result",
     "RunOptions",
     "RunStream",
+    "SendOptions",
+    "Session",
     "SessionOptions",
     "SessionRef",
     "StreamFidelity",
@@ -99,7 +118,9 @@ __all__ = [
     "ToolPolicy",
     "ToolResult",
     "TranscriptEntry",
+    "TranscriptOptions",
     "TranscriptPage",
+    "Turn",
     "TurnRef",
     "TurnState",
     "TurnStatus",

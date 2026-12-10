@@ -146,6 +146,9 @@ def protocol_call_error(
         code = "timeout"
     error = error_for(code, str(cause), **fields)
     error.__cause__ = cause
+    if record is not None:
+        # Go validatedCLIRecord: only such an error can prove a mutation was refused.
+        error._validated_cli_record = True  # type: ignore[attr-defined]
     return error
 
 

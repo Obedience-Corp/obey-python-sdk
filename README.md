@@ -6,11 +6,10 @@ activity, and durable sessions that keep running after your process exits.
 > **Status: pre-release, in development.** The package is not yet published to
 > PyPI, and the API may change before 1.0. No release exists yet. Today
 > `Client` and `AsyncClient` run one-shot prompts, read capabilities and
-> daemon status, and discover providers and models; sessions land next.
-> Examples that use sessions show the planned API. One-shot prompts and
-> discovery are planned for 0.1; sessions, turns, approvals and observation for
-> 0.2; session timers for 0.3. See the release column in
-> [API overview](#api-overview).
+> daemon status, discover providers and models, and drive sessions, turns,
+> approvals and observation. Session timers are planned for 0.3. One-shot
+> prompts and discovery are planned for 0.1; sessions, turns, approvals and
+> observation for 0.2. See [API overview](#api-overview).
 
 ## What Obey is
 
@@ -96,7 +95,7 @@ never retried for you, so save the reference as soon as you have it.
 
 ## What you can build
 
-Items 1 to 3 need the 0.2 release.
+Items 1 to 3 use the 0.2 API, which is in the repository but not yet released.
 
 1. **A job service that survives restarts.** Persist an idempotency key per
    job, `send`, and `wait`. A redeploy neither loses nor repeats accepted work.
@@ -193,24 +192,28 @@ Available today on both clients:
 | Discover routes | `providers`, `models`, `refresh_models`, `preflight` |
 | Check the daemon | `capabilities`, `refresh_capabilities`, `status` |
 | Run a prompt | `run_prompt`, `stream_prompt` |
+| Create or reopen a session | `create_session`, `open_session` |
+| Submit durable work | `session.send` |
+| Inspect or recover a turn | `open_turn`, `turn.state`, `turn.wait` |
+| Read history and activity | `session.transcript`, `session.attach`, `client.observe` |
+| Handle approvals | `session.pending_approvals`, `session.respond_approval` |
+| Control work explicitly | `turn.cancel`, `session.stop` |
+
+`AsyncClient` returns `AsyncSession`, `AsyncTurn` and `AsyncEventStream`
+(`async for`, `aclose()`); `Client` returns `Session`, `Turn` and
+`EventStream` (`for`, `close()`).
 
 Planned:
 
 | Workflow | API | Planned release |
 | --- | --- | --- |
-| Create or reopen a session | `create_session`, `open_session` | 0.2 |
-| Submit durable work | `session.send` | 0.2 |
-| Inspect or recover a turn | `open_turn`, `turn.state`, `turn.wait` | 0.2 |
-| Read history and activity | `session.transcript`, `session.attach`, `client.observe` | 0.2 |
-| Handle approvals | `session.pending_approvals`, `session.respond_approval` | 0.2 |
-| Control work explicitly | `turn.cancel`, `session.stop` | 0.2 |
 | Session timers | `timer_owner`, `session.timers`, `session.cancel_timer`, `timer_fired` events | 0.3 |
 
-Options are frozen, keyword-only dataclasses. `SessionOptions`, `RunOptions`
-and `Limits` exist today; `SendOptions`, `AttachOptions`, `ObserveOptions` and
-`TranscriptOptions` come with 0.2. Methods will also accept their fields as
-keywords and merge them over the client's `session_defaults`. Results, events
-and states are frozen dataclasses.
+Options are frozen, keyword-only dataclasses: `SessionOptions`, `RunOptions`,
+`SendOptions`, `AttachOptions`, `ObserveOptions`, `TranscriptOptions` and
+`Limits`. Methods also accept their fields as keywords. `create_session` and
+the prompt methods merge them over the client's `session_defaults`. Results,
+events and states are frozen dataclasses.
 
 Errors are one exception type, `ObeyError`, with a stable `code` and the
 context needed for recovery: `session`, `turn_id`, `idempotency_key`,

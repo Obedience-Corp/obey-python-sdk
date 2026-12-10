@@ -377,6 +377,54 @@ class RunOptions(SessionOptions):
     require_live_events: bool = False
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SendOptions:
+    """Options for ``Session.send``. Empty values select the daemon's defaults."""
+
+    mode: str = ""
+    model: str = ""
+    client_ref: str = ""
+    idempotency_key: str = ""
+    files: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class AttachOptions:
+    from_sequence: int = 0
+    backfill_limit: int = 0
+    no_backfill: bool = False
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ObserveOptions:
+    camp: str = ""
+    session_ids: tuple[str, ...] = ()
+    follow: bool = False
+    tail: int = 0
+    cursor: str = ""
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class TranscriptOptions:
+    cursor: str = ""
+    page_size: int = 0
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ApprovalDecision:
+    call_id: str
+    approve: bool
+    reason: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class CancelResult:
+    """The acknowledged disposition; the provider may exit after it."""
+
+    status: TurnStatus | str
+    state: TurnState | None = None
+
+
 DEFAULT_BYTES = 64 << 20
 
 
