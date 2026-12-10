@@ -102,12 +102,12 @@ timeout.
 
 ## Obey 0.13.0, 2026-12-09
 
-SDK candidate `4b3d53dc1584d8a2c7156a6741820218df224280` (clean tree) passed on
+SDK candidate `e5e20f44c172f594c9f489f15763a3d350a5e8b1` (clean tree) passed on
 Linux arm64 (Docker on an Apple silicon host). The wheel was
 `obey_sdk-0.0.0-py3-none-any.whl`, SHA-256
-`511b5ebb5fde23ed1eaff35c2e3ad400c2517cb06ca44d569dad08de63c53828`, run on
+`15f21d2b0e0b293c5e5706abb1446396b81f60b2ffccd1033fd574427998ef64`, run on
 Python 3.11.18 with uv 0.7.13. The consumer environment held only
-`obey-sdk==0.0.0`, and all three self-tests passed.
+`obey-sdk==0.0.0`, and all four self-tests passed.
 
 | Component | Version | Provenance |
 | --- | --- | --- |
@@ -125,7 +125,7 @@ Results:
 - **Capabilities and status.** The doctor document advertised 14 protocols:
   run v1 and v2, create, send, attach, approve, stop, turn cancel, observe,
   machine read errors, daemon status, the three provider protocols, and session
-  timers v1 and v2. Status reported 17 daemon features.
+  timers v1 and v2. Status reported 17 daemon features and version `0.13.0`.
 - **Discovery.** It passed every assertion above, with no endpoint request
   during inventory and one catalog fetch for the explicit refresh.
 - **`run_prompt`.** Protocol v2 returned the exact answer from one provider
@@ -135,29 +135,41 @@ Results:
   passed, with two provider requests in total. The transcript returned 6
   entries, including the completion; attach replayed 7 events up to its marker;
   observe returned 2 events and ended cleanly. Stop and the CLI readback passed.
+- **Session timers.** The model's timer was listed identically by both clients,
+  cancelled, and a second cancel returned `not_found`. The 2 second prompt
+  timer fired 2.1 seconds after its turn was sent, as a `timer_fired` event
+  carrying the prompt, with no provider request after it. The readback showed
+  two turns.
+- **Approve.** The scripted `camp_command` call waited for approval under call
+  ID `call_fixture_3`; after approval the provider received the tool result and
+  the turn finished.
+- **Cancel.** The held turn was cancelled; `wait` failed with `canceled` and the
+  state read `TURN_CANCELLED`.
 - **Daemon stopped.** Discovery returned `daemon_unavailable`, with no
-  auto-start and no provider request.
-- **Version mismatch (negative check).** `OBEY_EXPECT_VERSION=0.0.1` failed
-  with `Expected Obey 0.0.1, but Festival installed 0.13.0` before any daemon
-  or SDK check ran. The container was removed.
+  auto-start and no provider request. The fixture served 9 chat requests in
+  total.
 
 Not exercised by this run:
 
-- **Refusal paths.** Because 0.13.0 advertises run v2 and the persistent
-  protocols, the live-events refusal and the persistent refusal did not run.
+- **Refusal paths.** Because 0.13.0 advertises run v2, the persistent
+  protocols, session timers, approve and cancel, their refusal branches did not
+  run against a real CLI. The process lane covers them.
 - **Live events.** These were not streamed; the run used `run_prompt` only.
-- **Controls and timers.** Approve and turn cancel are advertised but not
-  exercised. Session timers are advertised, and this SDK does not implement
-  them yet.
+- **Timers run by the daemon.** Every timer session used
+  `timer_prompts_to_client`, so a prompt timer that starts a daemon turn, a
+  plain reminder firing, and repeating timers were not exercised.
+- **Denied approvals.** Only the approve decision ran.
 
 This proves orchestration against the public daemon with a loopback provider. It
 does not prove model quality, enforcement of tools-off, live event streaming from
 a real provider, or automatic service setup: Docker has no systemd, so the check
 owns its foreground daemon.
 
-### Observation
+### Observations
 
-`DaemonStatus.version` is empty against Obey 0.13.0. The daemon's Ping payload
-names the field `daemon_version`, and the SDK reads `version`, as the Go SDK's
-`Status` does. The daemon features and hostname decode correctly. Both SDKs
-need the same change, so it is left to a change made in Go first.
+- Obey 0.13.0 names the Ping field `daemon_version`. The SDK reads it and falls
+  back to `version`; Go reads only `version`. See
+  [compatibility](compatibility.md).
+- Obey records tool call IDs per session. A provider that reuses a call ID in a
+  later turn of the same session makes that turn fail to persist ("duplicate
+  call identity") and leaves it running, so the fixture numbers its calls.
