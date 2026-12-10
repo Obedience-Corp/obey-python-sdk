@@ -267,7 +267,7 @@ installed Obey cannot serve fails with `unsupported_protocol` or
 | Obey | Planned support |
 | --- | --- |
 | 0.12.0 and later | Everything in 0.1 and 0.2: one-shot prompts with live events, discovery, sessions and controls |
-| Advertising `session_timers` | Session timers. No public release advertises it yet |
+| Advertising `session_timers` | Session timers, planned for 0.3. Obey 0.13.0 advertises them; this SDK does not implement them yet |
 
 Platforms at first release: Linux is supported, macOS after a native lifecycle
 run, and Windows may load and run one-shot prompts but graceful shutdown is

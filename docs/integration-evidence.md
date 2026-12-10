@@ -5,9 +5,14 @@
 `just test installed` mirrors the Go SDK's installed lane: the same Festival
 bootstrap, the same receipt checks and the same daemon fixture.
 
-1. **Builds the candidate.** The wheel is built from the current source and
+1. **Builds the candidate.** The wheel is built from the current source; the
+   build fetches its pinned backend, hatchling 1.33.0, from PyPI. The wheel is
    installed by its public name, `obey-sdk`, into a fresh virtual environment
-   with no package index. It is a local candidate, not a published release.
+   with no package index, and that environment must hold `obey-sdk` and nothing
+   else. It is a local candidate, not a published release.
+   `tests/consumer/installed/selftest.py` then checks the loopback provider and
+   the daemon shutdown handling, as Go's `main_test.go` and
+   `lifecycle_process_test.go` do.
 2. **Installs Obey.** Released Festival installs stable Obey from its verified
    official marketplace. This runs in a disposable, non-root Docker container.
 3. **Records evidence.** The installer receipts, marketplace verification,
@@ -74,11 +79,12 @@ timeout.
 
 ## Obey 0.13.0, 2026-12-09
 
-SDK candidate `f3a891594ffe50da6998c4849f2b380f7592426a` (clean tree) passed on
+SDK candidate `4b3d53dc1584d8a2c7156a6741820218df224280` (clean tree) passed on
 Linux arm64 (Docker on an Apple silicon host). The wheel was
 `obey_sdk-0.0.0-py3-none-any.whl`, SHA-256
-`f70c29187c8b402e402e8c4b3348ad53f5fe31a3f3bb54f44041c4945ffe2095`, run on
-Python 3.11.18 with uv 0.7.13.
+`511b5ebb5fde23ed1eaff35c2e3ad400c2517cb06ca44d569dad08de63c53828`, run on
+Python 3.11.18 with uv 0.7.13. The consumer environment held only
+`obey-sdk==0.0.0`, and all three self-tests passed.
 
 | Component | Version | Provenance |
 | --- | --- | --- |
@@ -93,9 +99,10 @@ Python 3.11.18 with uv 0.7.13.
 
 Results:
 
-- **Capabilities and status.** The doctor document advertised 14 protocols,
-  including run protocol v2 and every persistent protocol. Status reported 17
-  daemon features.
+- **Capabilities and status.** The doctor document advertised 14 protocols:
+  run v1 and v2, create, send, attach, approve, stop, turn cancel, observe,
+  machine read errors, daemon status, the three provider protocols, and session
+  timers v1 and v2. Status reported 17 daemon features.
 - **Discovery.** It passed every assertion above, with no endpoint request
   during inventory and one catalog fetch for the explicit refresh.
 - **`run_prompt`.** Protocol v2 returned the exact answer from one provider
@@ -110,6 +117,15 @@ Results:
 - **Version mismatch (negative check).** `OBEY_EXPECT_VERSION=0.0.1` failed
   with `Expected Obey 0.0.1, but Festival installed 0.13.0` before any daemon
   or SDK check ran. The container was removed.
+
+Not exercised by this run:
+
+- **Refusal paths.** Because 0.13.0 advertises run v2 and the persistent
+  protocols, the live-events refusal and the persistent refusal did not run.
+- **Live events.** These were not streamed; the run used `run_prompt` only.
+- **Controls and timers.** Approve and turn cancel are advertised but not
+  exercised. Session timers are advertised, and this SDK does not implement
+  them yet.
 
 This proves orchestration against the public daemon with a loopback provider. It
 does not prove model quality, enforcement of tools-off, live event streaming from
