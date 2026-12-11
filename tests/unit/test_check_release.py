@@ -1,0 +1,52 @@
+"""The release metadata check, on in-memory metadata."""
+
+from __future__ import annotations
+
+from email.message import Message
+
+from check_release import problems
+
+
+def metadata(**overrides: object) -> Message:
+    fields: dict[str, object] = {
+        "Name": "obey-sdk",
+        "Version": "0.3.0",
+        "Summary": "Python client",
+        "Requires-Python": ">=3.11",
+        "License-Expression": "Apache-2.0",
+        "Description-Content-Type": "text/markdown",
+        "Project-URL": "Source, https://example.invalid",
+        "Classifier": "Development Status :: 4 - Beta",
+    }
+    fields.update(overrides)
+    meta = Message()
+    for key, value in fields.items():
+        if value is not None:
+            meta[key] = str(value)
+    return meta
+
+
+def test_complete_metadata_passes() -> None:
+    assert problems(metadata(), "0.3.0", "wheel") == []
+
+
+def test_private_classifier_version_and_urls_are_reported() -> None:
+    found = problems(
+        metadata(Classifier="Private :: Do Not Upload", Version="0.0.0", **{"Project-URL": None}),
+        "0.3.0",
+        "wheel",
+    )
+    assert found == [
+        "wheel Version is '0.0.0', not '0.3.0'",
+        "wheel has a Private classifier, which PyPI refuses",
+        "wheel has no Project-URL",
+    ]
+
+
+def test_missing_fields_and_plain_readme_are_reported() -> None:
+    found = problems(
+        metadata(**{"Requires-Python": None, "Description-Content-Type": "text/plain"}),
+        "0.3.0",
+        "sdist",
+    )
+    assert found == ["sdist lacks Requires-Python", "sdist README is not declared as Markdown"]
