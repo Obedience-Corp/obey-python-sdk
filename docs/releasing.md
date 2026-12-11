@@ -31,6 +31,12 @@ Releases are published by hand. There is no CI workflow.
    `--publish-url https://test.pypi.org/legacy/` and a TestPyPI token.
 5. Tag the released revision `v<version>` and push the tag.
 
+The README is also the PyPI project description, and PyPI does not resolve
+relative paths. The banner and every link to a repository file therefore use
+absolute `github.com` and `raw.githubusercontent.com` URLs on `main`. The
+banner renders only once the repository is public, and the PyPI version badge
+shows a version only after the first upload.
+
 PyPI trusted publishing can replace the token later: register this repository
 as a trusted publisher for `obey-sdk` on PyPI, and run `uv publish` from a
 GitHub Actions job with `id-token: write`. That needs a workflow, which this

@@ -25,6 +25,15 @@ Go SDK client reads them. Discovery first runs
 `obey doctor --json --capabilities-only`, as the Go SDK does, and refuses with
 `unsupported_protocol` when the CLI does not support that flag.
 
+An operation the installed Obey cannot serve fails with `unsupported_protocol`
+(the CLI lacks the machine protocol) or `unsupported_capability` (the daemon
+lacks the feature) before anything is created.
+
+| Obey | Support |
+| --- | --- |
+| 0.12.0 | One-shot prompts with live events, discovery, sessions, approvals and controls. Timers raise `unsupported_protocol`. Verified by the Go SDK; this SDK has not been run against 0.12.0 |
+| 0.13.0 | All of the above, plus session timers (`session_timers` v1 and v2). Verified against the stable release |
+
 ## Platforms
 
 Process handling is tested on Linux, in the container lane. On Windows there is

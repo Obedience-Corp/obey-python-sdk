@@ -406,6 +406,14 @@ def scripted(args: list[str], ledger: str | None) -> int | None:
         records = step.get("records", [])
     if "document" in step:
         records = [step["document"]]
+    if step.get("echo_send"):
+        # Answer with the caller's key and client ref, as the daemon does.
+        key = args[args.index("--idempotency-key") + 1]
+        ref = args[args.index("--client-ref") + 1] if "--client-ref" in args else ""
+        records = [
+            {**r, "idempotency_key": key, "client_ref": ref} if "idempotency_key" in r else r
+            for r in records
+        ]
     for record in records:
         emit(record)
     if step.get("block"):
