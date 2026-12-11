@@ -532,6 +532,9 @@ class ProviderInfo:
     health: CheckState | str
     model_discovery: bool | None
     model_refresh: bool | None
+    # Whether what the provider is sent stays on this machine. None means the
+    # Obey CLI predates the field; treat it as not on device.
+    on_device: bool | None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

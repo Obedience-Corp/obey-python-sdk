@@ -109,12 +109,20 @@ def test_readme_has_the_expected_samples() -> None:
     assert len(readme_samples()) == 3
 
 
-@pytest.mark.parametrize("index", [0, 1, 2])
+@pytest.mark.parametrize("index", [0, 2])
 def test_readme_sample_runs(on_path: Fake, index: int, capsys: pytest.CaptureFixture[str]) -> None:
     exec(compile(readme_samples()[index], f"README.md sample {index}", "exec"), {})
     lines = capsys.readouterr().out.splitlines()
     assert lines[-1] == "Done"
     assert [c["argv"][0] for c in on_path.calls()].count("run") == 1
+
+
+def test_readme_streaming_sample_prints_deltas(
+    on_path: Fake, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("SDK_MODE", "deltas")
+    exec(compile(readme_samples()[1], "README.md streaming sample", "exec"), {})
+    assert capsys.readouterr().out.splitlines() == ["Done", "2 output tokens"]
 
 
 def test_readme_error_sample_reports_the_code(

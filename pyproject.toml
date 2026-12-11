@@ -1,5 +1,5 @@
 [build-system]
-requires = ["hatchling==1.33.0"]
+requires = ["hatchling==1.33.0", "hatch-fancy-pypi-readme==25.1.0"]
 build-backend = "hatchling.build"
 
 [project]
@@ -7,7 +7,7 @@ name = "obey-sdk"
 version = "0.3.0"
 description = "Python client for the Obey daemon through the installed obey CLI"
 keywords = ["obey", "agents", "agent runtime", "daemon", "sdk"]
-readme = "README.md"
+dynamic = ["readme"]
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 requires-python = ">=3.11"
@@ -36,9 +36,29 @@ dev = [
     "ruff==0.17.6",
 ]
 # The build backend, preinstalled in the test image so the consumer lane builds offline.
-build = ["hatchling==1.33.0"]
+build = ["hatchling==1.33.0", "hatch-fancy-pypi-readme==25.1.0"]
 # Metadata and README rendering checks for the release recipes; never uploads.
 release = ["twine==7.0.0"]
+
+# PyPI does not resolve relative paths, so the published description points
+# repository links at GitHub and the banner at its raw file on main.
+[tool.hatch.metadata.hooks.fancy-pypi-readme]
+content-type = "text/markdown"
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.fragments]]
+path = "README.md"
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = '(src|href)="(?!https?://|#)([^"]+)"'
+replacement = '\1="https://github.com/Obedience-Corp/obey-python-sdk/blob/main/\2"'
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = '\]\((?!https?://|#)([^)\s]+)\)'
+replacement = '](https://github.com/Obedience-Corp/obey-python-sdk/blob/main/\1)'
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = 'src="https://github.com/Obedience-Corp/obey-python-sdk/blob/main/(docs/images/[^"]+)"'
+replacement = 'src="https://raw.githubusercontent.com/Obedience-Corp/obey-python-sdk/main/\1"'
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/obey"]

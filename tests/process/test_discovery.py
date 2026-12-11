@@ -35,6 +35,7 @@ def test_fresh_snapshots_and_socket_routing(fake: Fake) -> None:
     providers = client.providers()
     assert providers.default_provider == "profile-a"
     assert providers.providers[0].model_discovery is None
+    assert providers.providers[0].on_device is True
     first = client.models("profile-a")
     second = client.models("profile-a")
     assert first.models[0].id != second.models[0].id, "catalog was cached"

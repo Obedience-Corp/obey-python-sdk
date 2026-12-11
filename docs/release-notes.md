@@ -1,6 +1,6 @@
 # Obey Python SDK v0.3.0
 
-First release on PyPI. It follows the Obey Go SDK v0.3.0.
+First release on PyPI. It follows the Obey Go SDK v0.3.1.
 
 ```sh
 pip install obey-sdk==0.3.0
@@ -12,6 +12,9 @@ pip install obey-sdk==0.3.0
 - `create_session`, durable `send`/`wait`, `open_turn`, transcripts,
   `attach` and `observe`, pending approvals with `respond_approval`,
   `turn.cancel` and `session.stop`.
+- `ProviderInfo.on_device` reports whether what a provider is sent stays on
+  this machine. It is `None` from an Obey that predates it; treat `None` as
+  not on device.
 - Session timers: `timer_owner` and `timer_prompts_to_client` on sessions and
   one-shot runs, `session.timers()`, `session.cancel_timer()` and `timer_fired`
   events on attach.

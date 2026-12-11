@@ -117,6 +117,7 @@ def decode_provider_catalog(data: bytes) -> ProviderCatalog:
                 health=_enum(CheckState, j.string(p, "health")),
                 model_discovery=j.opt_boolean(p, "model_discovery"),
                 model_refresh=j.opt_boolean(p, "model_refresh"),
+                on_device=j.opt_boolean(p, "on_device"),
             )
         )
     raw_diagnostics, diagnostics = _diagnostics(o)

@@ -15,8 +15,8 @@ Releases are published by hand. There is no CI workflow.
      (`scripts/check_wheel.py`)
    - checks that there is exactly one wheel and one sdist of the
      `pyproject.toml` version, with name, summary, `Requires-Python`, project
-     URLs, a Markdown README and no `Private` classifier
-     (`scripts/check_release.py`)
+     URLs, a Markdown README with no relative link or image targets, and no
+     `Private` classifier (`scripts/check_release.py`)
    - runs `twine check --strict`, which also renders the README as PyPI will
    - prints the revision, the SHA-256 of each artifact and the upload command.
      It does not upload.
@@ -31,10 +31,14 @@ Releases are published by hand. There is no CI workflow.
    `--publish-url https://test.pypi.org/legacy/` and a TestPyPI token.
 5. Tag the released revision `v<version>` and push the tag.
 
-The README is also the PyPI project description, and PyPI does not resolve
-relative paths. The banner and every link to a repository file therefore use
-absolute `github.com` and `raw.githubusercontent.com` URLs on `main`. The
-banner renders only once the repository is public, and the PyPI version badge
+The README is also the PyPI project description. GitHub resolves its relative
+links and the relative banner path, including while the repository is private,
+but PyPI does not. At build time `hatch-fancy-pypi-readme`, a build
+requirement only, rewrites every relative link to `github.com/.../blob/main/`
+and the banner to its `raw.githubusercontent.com` URL on `main`. The
+substitutions are in `pyproject.toml`, and `scripts/check_release.py` fails if
+the built description still has a relative target. On PyPI the banner and the
+links resolve only once the repository is public, and the PyPI version badge
 shows a version only after the first upload.
 
 PyPI trusted publishing can replace the token later: register this repository

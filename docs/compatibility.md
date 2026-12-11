@@ -29,6 +29,10 @@ An operation the installed Obey cannot serve fails with `unsupported_protocol`
 (the CLI lacks the machine protocol) or `unsupported_capability` (the daemon
 lacks the feature) before anything is created.
 
+`ProviderInfo.on_device`, added in the Go SDK v0.3.1, says whether what a
+provider is sent stays on this machine. It is `None` from an Obey CLI that
+predates the field; treat `None` as not on device.
+
 | Obey | Support |
 | --- | --- |
 | 0.12.0 | One-shot prompts with live events, discovery, sessions, approvals and controls. Timers raise `unsupported_protocol`. Verified by the Go SDK; this SDK has not been run against 0.12.0 |
@@ -45,7 +49,7 @@ matches the Go SDK and is untested.
 
 | Corpus | Source | Fixtures |
 | --- | --- | --- |
-| Vendored, unversioned | `obey-go-sdk` `internal/protocol/testdata` at `4277561` (v0.3.0) | 68 |
+| Vendored, unversioned | `obey-go-sdk` `internal/protocol/testdata` at `89d8d2c` (v0.3.1; unchanged since v0.3.0) | 68 |
 
 The corpus has no `corpus_version` yet. `just conformance check` verifies the
 vendored files against the manifest hashes. `just test conformance` drives every

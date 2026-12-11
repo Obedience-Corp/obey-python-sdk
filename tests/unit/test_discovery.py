@@ -67,6 +67,32 @@ def test_provider_boolean_and_identity_validation() -> None:
         disc.decode_provider_catalog(encode(wire))
 
 
+def test_provider_on_device() -> None:
+    def provider(pid: str, ptype: str, **extra: Any) -> dict[str, Any]:
+        return {
+            "id": pid,
+            "type": ptype,
+            "revision": "r",
+            "enabled": True,
+            "health": "unknown",
+        } | extra
+
+    wire = {
+        **PROVIDERS,
+        "daemon_version": "0.13.0",
+        "providers": [
+            provider("local", "openai", on_device=True),
+            provider("claude-code", "claude-code", on_device=False),
+            provider("old", "ollama"),
+        ],
+    }
+    catalog = disc.decode_provider_catalog(encode(wire))
+    assert [p.on_device for p in catalog.providers] == [True, False, None]
+    wire["providers"][0]["on_device"] = "yes"
+    with pytest.raises(CoreError, match="on_device"):
+        disc.decode_provider_catalog(encode(wire))
+
+
 def test_readiness_unknown_is_not_ready_or_definite_failure() -> None:
     unknown = readiness(check("provider", "model_unverified", CheckState.UNKNOWN))
     assert not unknown.ready

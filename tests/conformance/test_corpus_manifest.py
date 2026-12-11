@@ -12,5 +12,5 @@ def test_vendored_corpus_matches_manifest() -> None:
 def test_source_note_names_the_go_sdk_commit() -> None:
     source = json.loads((CORPUS.parent / "source.json").read_bytes())
     assert source["repository"] == "Obedience-Corp/obey-go-sdk"
-    assert source["commit"] == "4277561a9d25c01b0be8760964e6f082ec0b3a62"
+    assert source["commit"] == "89d8d2cad5ad3948767e1273bdebcc766e21ca12"
     assert source["path"] == "internal/protocol/testdata"
