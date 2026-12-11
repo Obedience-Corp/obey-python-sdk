@@ -78,12 +78,15 @@ def test_child_shares_the_process_group(fake: Fake) -> None:
 
 def test_socket_cwd_and_env_reach_the_child_only(fake: Fake) -> None:
     before = dict(os.environ)
-    client = fake.client(env={"SDK_VALUE": "override"}, socket="/tmp/obey.sock", cwd="/tmp")
+    cwd = fake.root / "work"
+    cwd.mkdir()
+    client = fake.client(env={"SDK_VALUE": "override"}, socket="/tmp/obey.sock", cwd=cwd)
     client.run_prompt("hi", **ROUTE)
     calls = fake.calls()
     assert calls[1]["argv"][:3] == ["--socket", "/tmp/obey.sock", "run"]
     assert calls[1]["value"] == "override"
-    assert calls[1]["cwd"] == "/tmp"
+    # The child reports its resolved directory; macOS resolves /tmp to /private/tmp.
+    assert calls[1]["cwd"] == os.path.realpath(cwd)
     assert dict(os.environ) == before
 
 

@@ -62,6 +62,7 @@ def test_sync_shutdown_is_bounded_with_a_descendant_holding_stdio(
         elapsed = time.monotonic() - started
         runner.close()
         gc.collect()
+    print(f"sync shutdown {elapsed:.3f}s (bound {BOUND:.1f}s)")
     assert elapsed < BOUND, elapsed
     assert outcome.timed_out
     assert outcome.exit_code == -1
@@ -90,6 +91,7 @@ def test_async_shutdown_is_bounded_with_a_descendant_holding_stdio(
         warnings.simplefilter("always")
         elapsed, timed_out, exit_code, pid = asyncio.run(asyncio.wait_for(scenario(), 20))
         gc.collect()
+    print(f"async shutdown {elapsed:.3f}s (bound {BOUND:.1f}s)")
     assert elapsed < BOUND, elapsed
     assert timed_out
     assert exit_code == -1

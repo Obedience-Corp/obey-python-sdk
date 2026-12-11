@@ -35,12 +35,15 @@ predates the field; treat `None` as not on device.
 
 | Obey | Support |
 | --- | --- |
-| 0.12.0 | One-shot prompts with live events, discovery, sessions, approvals and controls. Timers raise `unsupported_protocol`. Verified by the Go SDK; this SDK has not been run against 0.12.0 |
+| 0.12.0 | One-shot prompts with live events, discovery, sessions, approvals and controls. Timers raise `unsupported_protocol`. Verified by the Go SDK. This SDK ran against CLI 0.12.0 with a 0.13.0 development daemon on macOS, where timers refused with `unsupported_protocol`; see [native macOS evidence](native-macos-evidence.md) |
 | 0.13.0 | All of the above, plus session timers (`session_timers` v1 and v2). Verified against the stable release |
 
 ## Platforms
 
-Process handling is tested on Linux, in the container lane. On Windows there is
+Process handling is tested on Linux, in the container lane, and natively on
+macOS 26.5 arm64 with Python 3.11 and 3.13. On macOS the SDK also ran against an
+installed Obey: CLI 0.12.0 with a daemon reporting `0.13.0-dirty`. See
+[native macOS evidence](native-macos-evidence.md). On Windows there is
 no graceful shutdown step: on timeout, cancellation or close the SDK waits the
 shutdown grace for the CLI to exit, then kills it, and cleanup is unknown. This
 matches the Go SDK and is untested.

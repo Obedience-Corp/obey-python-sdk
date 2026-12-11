@@ -1,11 +1,15 @@
 """Process lane fixtures. These tests create files and processes, so they run
-only inside the disposable container started by ``just test process``.
+only inside the disposable container started by ``just test process``, or
+natively when ``OBEY_SDK_TEST_NATIVE_ROOT`` names a scratch directory that
+holds ``TMPDIR`` (see docs/native-macos-evidence.md).
 """
 
 from __future__ import annotations
 
 import os
 import signal
+import stat
+import subprocess
 import sys
 import threading
 from collections.abc import Iterator
@@ -14,13 +18,20 @@ from types import FrameType
 
 import pytest
 
-if os.environ.get("OBEY_SDK_TEST_CONTAINER") != "1":
+if os.environ.get("OBEY_SDK_TEST_CONTAINER") != "1" and not (
+    os.environ.get("OBEY_SDK_TEST_NATIVE_ROOT")
+    and Path(os.path.realpath(os.environ.get("TMPDIR", "/"))).is_relative_to(
+        os.path.realpath(os.environ["OBEY_SDK_TEST_NATIVE_ROOT"])
+    )
+):
     raise pytest.UsageError("process tests run only in the container: just test process")
 
 from support import FAKE, Fake
 
 
 def _children() -> list[str]:
+    if not Path("/proc/self").exists():
+        return _ps_children()
     me = str(os.getpid())
     found = []
     for entry in Path("/proc").iterdir():
@@ -36,7 +47,19 @@ def _children() -> list[str]:
     return found
 
 
+def _ps_children() -> list[str]:
+    """Children of this process from ``ps``, for systems without /proc."""
+    out = subprocess.run(
+        ["ps", "-A", "-o", "pid=,ppid=,stat=,comm="], capture_output=True, text=True, check=True
+    ).stdout
+    me = str(os.getpid())
+    rows = [line.split(None, 3) for line in out.splitlines()]
+    return [" ".join(r) for r in rows if len(r) == 4 and r[1] == me and r[3] != "ps"]
+
+
 def _fds() -> set[str]:
+    if not Path("/proc/self/fd").exists():
+        return _pipe_fds()
     found = set()
     for entry in Path("/proc/self/fd").iterdir():
         try:
@@ -45,6 +68,19 @@ def _fds() -> set[str]:
             continue
         if target.startswith(("pipe:", "anon_inode:")):
             found.add(f"{entry.name} {target}")
+    return found
+
+
+def _pipe_fds() -> set[str]:
+    """Open pipes and sockets of this process, for systems without /proc."""
+    found = set()
+    for name in os.listdir("/dev/fd"):
+        try:
+            mode = os.fstat(int(name)).st_mode
+        except OSError:
+            continue
+        if stat.S_ISFIFO(mode) or stat.S_ISSOCK(mode):
+            found.add(f"{name} {stat.filemode(mode)}")
     return found
 
 
