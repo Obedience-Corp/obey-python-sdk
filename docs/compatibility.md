@@ -1,6 +1,6 @@
 # Compatibility
 
-This page records what `obey-sdk` 0.3.0 supports and where it differs from the Go SDK.
+This page records what `obey-sdk` 0.3.1 supports and where it differs from the Go SDK.
 
 ## Python
 

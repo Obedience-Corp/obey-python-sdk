@@ -1,9 +1,11 @@
-# Obey Python SDK v0.3.0
+# Obey Python SDK v0.3.1
 
-First release on PyPI. It follows the Obey Go SDK v0.3.1.
+First release on PyPI. It follows the Obey Go SDK v0.3.1. Version 0.3.0 was
+prepared but never published; 0.3.1 is the same release plus
+`ProviderInfo.on_device`.
 
 ```sh
-pip install obey-sdk==0.3.0
+pip install obey-sdk==0.3.1
 ```
 
 - `Client` and `AsyncClient` share one API: capabilities, daemon status,
