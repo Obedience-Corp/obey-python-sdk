@@ -10,7 +10,9 @@ Fields for recovery: `code`, `message`, `operation`, `session`, `turn_id`,
 CLI record that caused the error.
 
 Codes are plain strings, so a code a newer daemon adds can be caught without
-an SDK release:
+an SDK release.
+
+## Codes the SDK raises
 
 | Code | Meaning |
 | --- | --- |
@@ -22,13 +24,11 @@ an SDK release:
 | `unsupported_capability` | The running daemon does not support the operation |
 | `timeout` | Your `timeout` passed |
 | `canceled` | The call or turn was cancelled |
-| `daemon_unavailable` | The daemon is not running or not reachable |
 | `daemon_error`, `command_error` | The daemon or CLI reported a failure |
-| `not_found` | The session, turn or timer does not exist |
 | `indeterminate_acceptance` | `send` may or may not have been accepted; send again with the same key |
 | `indeterminate_creation` | `create_session` cannot confirm the session it created; check `session` |
 | `approval_required` | A one-shot run stopped at a tool approval it cannot answer |
-| `recovery_required` | The turn needs operator recovery |
+| `recovery_required` | `turn.wait()` found the turn in `TURN_RECOVERY_REQUIRED` |
 | `result_unavailable` | The turn finished but its result cannot be read back |
 | `unexpected_queue` | A one-shot run's turn was queued behind other work |
 | `incomplete_stream` | A stream ended before its result |
@@ -36,3 +36,15 @@ an SDK release:
 | `stream_misuse` | A stream was consumed from two places |
 | `output_limit` | Output exceeded a configured `Limits` bound |
 | `protocol_error` | A record was malformed or contradictory |
+
+## Codes the daemon reports
+
+These come from the daemon and are passed through unchanged. Each one means
+the request was refused and nothing took effect.
+
+| Code | Meaning |
+| --- | --- |
+| `daemon_unavailable` | The daemon is not running or not reachable |
+| `not_found` | The session, turn or timer does not exist |
+| `approval_expired`, `approval_resolved`, `stale_call` | The approval can no longer be answered |
+| `undelivered_note` | The daemon recorded the message but did not deliver it to the session |

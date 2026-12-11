@@ -371,7 +371,8 @@ def scripted(args: list[str], ledger: str | None) -> int | None:
     The script maps a command key ("turn show") to a list of steps; the Nth
     call of that command takes step N, and the last step repeats. A step may
     hold ``fixture`` (a corpus fixture), ``records`` (objects or raw lines),
-    ``document`` (one JSON document), ``exit``, ``delay`` and ``block``.
+    ``document`` (one JSON document), ``exit``, ``delay``, ``block`` and
+    ``echo_send`` (copy the caller's idempotency key and client ref into records).
     """
     script_path = os.environ.get("SDK_SCRIPT")
     command = next((k for k in SCRIPTED if tuple(args[: len(k)]) == k), None)

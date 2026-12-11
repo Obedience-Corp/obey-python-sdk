@@ -24,8 +24,8 @@ Obey is a daemon that runs on your machine and keeps one record of every agent
 session there: the ones your code starts and the ones people start in their own
 terminal. With this SDK your Python code can start agent work on any provider
 the daemon has configured, and that work keeps going if your process restarts.
-You can also answer tool approvals, set timers and watch activity across a
-whole camp.
+You can also answer tool approvals, handle reminders the agent schedules and
+watch activity across a camp, the workspace a set of sessions belongs to.
 
 ## Installation
 
@@ -34,6 +34,9 @@ pip install obey-sdk
 ```
 
 or, in a uv project, `uv add obey-sdk`. The package is imported as `obey`.
+An unrelated PyPI package named `obey` uses the same import name, so do not
+install both in one environment; see
+[compatibility](https://github.com/Obedience-Corp/obey-python-sdk/blob/main/docs/compatibility.md).
 
 You also need:
 
@@ -96,14 +99,14 @@ turns to it.
 | Run one prompt | `run_prompt`, `stream_prompt` |
 | Start or reopen a durable session | `create_session`, `open_session` |
 | Send work and wait for the result | `session.send`, `turn.wait`, `turn.state` |
-| Recover a turn after a restart | `open_turn`, or `send` again with the same `idempotency_key` |
+| Recover a turn after a restart | `open_turn`, or `session.send` again with the same `idempotency_key` |
 | Answer tool approvals | `session.pending_approvals`, `session.respond_approval` |
 | Watch activity | `session.attach`, `client.observe` |
 | Read history | `session.transcript` |
 | Manage timers the model set | `session.timers`, `session.cancel_timer`, `timer_fired` events |
 | Stop work | `turn.cancel`, `session.stop` |
 | List providers and models | `providers`, `models`, `refresh_models`, `preflight` |
-| Check the installed Obey | `capabilities`, `status` |
+| Check the installed Obey | `capabilities`, `refresh_capabilities`, `status` |
 
 `Client` and `AsyncClient` have the same methods. Closing a client ends its
 `obey` child processes. It never stops a session; only `session.stop()` does.
@@ -157,7 +160,7 @@ lists every code.
 | --- | --- |
 | Linux | Tested, including against the released Obey 0.13.0 |
 | macOS | Not yet verified |
-| Windows | Not yet verified. A timed-out or closed call is killed without a graceful shutdown |
+| Windows | Not yet verified. On timeout or close the CLI is killed without a graceful shutdown step |
 
 [Compatibility](https://github.com/Obedience-Corp/obey-python-sdk/blob/main/docs/compatibility.md)
 covers which Obey releases support which features and how this SDK differs

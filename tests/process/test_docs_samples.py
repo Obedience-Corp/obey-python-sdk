@@ -182,7 +182,7 @@ def test_observe_example_follows_until_interrupted(
 ) -> None:
     history = corpus("observe_finite", campaign_id=CAMP)["records"][0]
     on_path.script(observe=[{"records": [history], "block": True}])
-    interrupt = threading.Timer(1.0, signal.pthread_kill, (threading.get_ident(), signal.SIGINT))
+    interrupt = threading.Timer(3.0, signal.pthread_kill, (threading.get_ident(), signal.SIGINT))
     interrupt.start()
     with pytest.raises(KeyboardInterrupt):
         run_example("observe.py")

@@ -11,6 +11,9 @@ of two ways:
   bridge hooks record it. Obey lists it and follows its activity, but it stays
   observe-only.
 
+`client.observe` covers both kinds of session in a camp. Sessions outside a
+camp do not appear in a camp's stream.
+
 Agents are composed from daemon configuration, not hard-coded in your app. The
 operator defines provider profiles (adapter type, endpoint, credential
 reference, default model, concurrency) and agent profiles (provider, model,
@@ -75,7 +78,8 @@ Options are frozen, keyword-only dataclasses: `SessionOptions`, `RunOptions`,
 `SendOptions`, `AttachOptions`, `ObserveOptions`, `TranscriptOptions` and
 `Limits`. Methods also accept their fields as keywords. `create_session` and
 the prompt methods merge them over the client's `session_defaults`. An unknown
-keyword raises `invalid_options`.
+keyword raises `invalid_options`. Results, events and states are frozen
+dataclasses.
 
 ## Timers
 
