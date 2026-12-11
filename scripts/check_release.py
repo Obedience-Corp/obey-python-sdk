@@ -3,6 +3,7 @@ expected version, publishable classifiers and the metadata PyPI shows."""
 
 from __future__ import annotations
 
+import re
 import sys
 import tarfile
 import zipfile
@@ -11,6 +12,9 @@ from email.parser import Parser
 from pathlib import Path
 
 REQUIRED = ("Name", "Version", "Summary", "Requires-Python", "License-Expression")
+# Link and image targets in Markdown and inline HTML.
+TARGETS = re.compile(r'\]\(([^)\s]+)\)|(?:src|href)="([^"]+)"')
+ABSOLUTE = ("https://", "http://", "#", "mailto:")
 
 
 def wheel_metadata(path: Path) -> Message:
@@ -27,6 +31,12 @@ def sdist_metadata(path: Path) -> Message:
         return Parser().parsestr(member.read().decode())
 
 
+def relative_targets(description: str) -> list[str]:
+    """Link and image targets PyPI cannot resolve, because they are relative."""
+    found = (a or b for a, b in TARGETS.findall(description))
+    return [t for t in found if not t.startswith(ABSOLUTE)]
+
+
 def problems(meta: Message, version: str, what: str) -> list[str]:
     found = [f"{what} lacks {key}" for key in REQUIRED if not meta.get(key)]
     if meta.get("Name") != "obey-sdk":
@@ -40,6 +50,10 @@ def problems(meta: Message, version: str, what: str) -> list[str]:
         found.append(f"{what} has no Project-URL")
     if meta.get("Description-Content-Type") != "text/markdown":
         found.append(f"{what} README is not declared as Markdown")
+    description = str(meta.get_payload() or "")
+    if not description.strip():
+        found.append(f"{what} has no description")
+    found += [f"{what} description has relative target {t}" for t in relative_targets(description)]
     return found
 
 

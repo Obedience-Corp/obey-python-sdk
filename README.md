@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Obedience-Corp/obey-python-sdk/main/docs/images/banner.jpg" alt="Obey banner" width="400">
+  <img src="docs/images/banner.jpg" alt="Obey banner" width="400">
 </p>
 
 <h1 align="center">Obey Python SDK</h1>
@@ -9,7 +9,7 @@
 <p align="center">
   <a href="https://www.python.org/downloads/"><img src="https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&amp;logoColor=white" alt="Python 3.11+"></a>
   <a href="https://pypi.org/project/obey-sdk/"><img src="https://img.shields.io/pypi/v/obey-sdk.svg" alt="PyPI version"></a>
-  <a href="https://github.com/Obedience-Corp/obey-python-sdk/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-blue.svg" alt="License: Apache 2.0"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-blue.svg" alt="License: Apache 2.0"></a>
   <a href="https://github.com/Obedience-Corp/festival"><img src="https://img.shields.io/badge/built%20with-Festival-7c3aed.svg" alt="Built with Festival"></a>
 </p>
 
@@ -17,7 +17,7 @@
   <a href="#installation">Installation</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#examples">Examples</a> ·
-  <a href="#what-you-can-do">API</a>
+  <a href="docs/guide.md">API</a>
 </p>
 
 Obey is a daemon that runs on your machine and keeps one record of every agent
@@ -36,7 +36,7 @@ pip install obey-sdk
 or, in a uv project, `uv add obey-sdk`. The package is imported as `obey`.
 An unrelated PyPI package named `obey` uses the same import name, so do not
 install both in one environment; see
-[compatibility](https://github.com/Obedience-Corp/obey-python-sdk/blob/main/docs/compatibility.md).
+[compatibility](docs/compatibility.md).
 
 You also need:
 
@@ -65,12 +65,12 @@ with Client.from_path(camp="my-camp") as client:
     print(result.text)
 ```
 
-The async client has the same methods. This one streams events as they arrive:
+The async client has the same methods. This one prints the answer as it arrives:
 
 ```python
 import asyncio
 
-from obey import AsyncClient
+from obey import AsyncClient, EventKind
 
 
 async def main() -> None:
@@ -80,13 +80,17 @@ async def main() -> None:
         )
         async with stream:
             async for event in stream:
-                print(event.kind)
+                if event.kind is EventKind.MESSAGE_DELTA and event.delta is not None:
+                    print(event.delta.text, end="", flush=True)
             result = await stream.result()
-        print(result.text)
+        print(f"\n{result.usage.output_tokens} output tokens")
 
 
 asyncio.run(main())
 ```
+
+Some providers return only the final answer. Then the stream has no
+`message_delta` events and `stream.fidelity` is `final_only`.
 
 A one-shot prompt like these creates its own session and stops it when it
 finishes. When the work has to outlive your process, create a session and send
@@ -108,13 +112,14 @@ turns to it.
 | List providers and models | `providers`, `models`, `refresh_models`, `preflight` |
 | Check the installed Obey | `capabilities`, `refresh_capabilities`, `status` |
 
-`Client` and `AsyncClient` have the same methods. Closing a client ends its
-`obey` child processes. It never stops a session; only `session.stop()` does.
+`Client` and `AsyncClient` have the same methods. The [guide](docs/guide.md)
+walks through each one. Closing a client ends its `obey` child processes. It
+never stops a session; only `session.stop()` does.
 
 Every `send` carries an idempotency key. Store your own key before you send,
 and sending again with that key after a crash returns the original turn
 instead of running the work twice. The SDK never retries or approves anything
-for you. [Sessions and recovery](https://github.com/Obedience-Corp/obey-python-sdk/blob/main/docs/lifecycle.md)
+for you. [Sessions and recovery](docs/lifecycle.md)
 covers queued turns, cancellation and what happens when the daemon cannot tell
 whether work ran.
 
@@ -122,10 +127,10 @@ whether work ran.
 
 | Example | Shows |
 | --- | --- |
-| [durable_job.py](https://github.com/Obedience-Corp/obey-python-sdk/blob/main/examples/durable_job.py) | A job that survives a restart: save the key and session, send, wait |
-| [approvals.py](https://github.com/Obedience-Corp/obey-python-sdk/blob/main/examples/approvals.py) | Approving or denying the pending tool calls of a supervised session |
-| [observe.py](https://github.com/Obedience-Corp/obey-python-sdk/blob/main/examples/observe.py) | Following activity across every session in a camp |
-| [timers.py](https://github.com/Obedience-Corp/obey-python-sdk/blob/main/examples/timers.py) | Receiving a due timer's prompt in your code |
+| [durable_job.py](examples/durable_job.py) | A job that survives a restart: save the key and session, send, wait |
+| [approvals.py](examples/approvals.py) | Approving or denying the pending tool calls of a supervised session |
+| [observe.py](examples/observe.py) | Following activity across every session in a camp |
+| [timers.py](examples/timers.py) | Receiving a due timer's prompt in your code |
 
 ## Errors
 
@@ -151,7 +156,7 @@ with Client.from_path(camp="my-camp") as client:
 `ObeyTimeoutError` is also a `TimeoutError`, and `ObeyCanceledError` marks a
 cancellation. If the installed Obey cannot do what you asked, the call fails
 with `unsupported_protocol` or `unsupported_capability` before anything is
-created. [Errors](https://github.com/Obedience-Corp/obey-python-sdk/blob/main/docs/errors.md)
+created. [Errors](docs/errors.md)
 lists every code.
 
 ## Platform support
@@ -162,14 +167,14 @@ lists every code.
 | macOS | Not yet verified |
 | Windows | Not yet verified. On timeout or close the CLI is killed without a graceful shutdown step |
 
-[Compatibility](https://github.com/Obedience-Corp/obey-python-sdk/blob/main/docs/compatibility.md)
+[Compatibility](docs/compatibility.md)
 covers which Obey releases support which features and how this SDK differs
 from the [Obey Go SDK](https://github.com/Obedience-Corp/obey-go-sdk).
-[Development](https://github.com/Obedience-Corp/obey-python-sdk/blob/main/docs/development.md)
+[Development](docs/development.md)
 describes the test lanes.
 
 ## License
 
-[Apache License 2.0](https://github.com/Obedience-Corp/obey-python-sdk/blob/main/LICENSE).
+[Apache License 2.0](LICENSE).
 The license covers this SDK. The Obey daemon is proprietary and distributed
 separately under its own terms.

@@ -13,7 +13,7 @@ SDK_CATALOG_MODE discovery behavior: ``normal``, ``legacy``, ``health-fallback``
 SDK_MODE         run behavior: ``fixture:<name>`` (default ``fixture:v1_success``),
                  ``block``, ``graceful``, ``slow-cleanup``, ``ignore-term``, ``flood``,
                  ``oversize``, ``oversize-cleanup``, ``term-flood``, ``bad-then-good``,
-                 ``v2-no-receipt``, ``bad-utf8``, ``fragment``, ``large``, ``stderr``
+                 ``v2-no-receipt``, ``bad-utf8``, ``fragment``, ``large``, ``stderr``, ``deltas``
 """
 
 from __future__ import annotations
@@ -151,6 +151,7 @@ def catalog(args: list[str], mode: str, calls: int) -> int:
                         "health": "unknown",
                         "model_discovery": None,
                         "model_refresh": None,
+                        "on_device": True,
                     }
                 ],
                 "diagnostics": [],
@@ -236,6 +237,18 @@ def run(mode: str) -> int:
     stdin_path = os.environ.get("SDK_STDIN")
     if stdin_path:
         Path(stdin_path).write_bytes(data)
+    if mode == "deltas":
+        # v2_completed with the answer also streamed as two message deltas.
+        base = fixture("v2_completed")["records"]
+        completion = base[2]
+        deltas = []
+        for text in ("Do", "ne"):
+            event = {k: v for k, v in completion["payload"]["event"].items() if k != "completion"}
+            event |= {"type": "AGENT_MESSAGE_DELTA", "message_delta": {"content": text}}
+            deltas.append({**completion, "payload": {"event": event}})
+        for record in [*base[:2], *deltas, *base[2:]]:
+            emit(record)
+        return 0
     if mode.startswith("fixture:"):
         loaded = fixture(mode.removeprefix("fixture:"))
         for record in loaded["records"]:
