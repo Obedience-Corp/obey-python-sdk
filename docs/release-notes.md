@@ -27,7 +27,7 @@ Verified against the public Obey 0.13.0 release with a loopback provider,
 including timers, approvals and cancel. Timers need an Obey that advertises the
 `session_timers` protocol (version 2 for `timer_prompts_to_client`); older
 releases return `unsupported_protocol` before creating anything. Python 3.11+,
-Apache-2.0, standard-library-only runtime. Tested on Linux; macOS and Windows
-are unverified.
+Apache-2.0, standard-library-only runtime. Tested on Linux and on macOS 26.5
+arm64 with Python 3.11 and 3.13; Windows is unverified.
 
 See [compatibility](compatibility.md) for the differences from the Go SDK.
