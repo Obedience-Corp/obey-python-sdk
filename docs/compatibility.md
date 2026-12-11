@@ -1,12 +1,15 @@
 # Compatibility
 
-Pre-release. This page records what the package supports as slices land.
+This page records what `obey-sdk` 0.3.0 supports and where it differs from the Go SDK.
 
 ## Python
 
 Python 3.11 or newer. No runtime dependencies.
 
-The import name `obey` is also used by an unrelated PyPI package (`obey` 0.0.1, 2022); the owner decides whether to keep it.
+The distribution is `obey-sdk` and the import name is `obey`. The unrelated
+PyPI distribution `obey` (0.0.1, a command line interface helper) also installs
+a top-level `obey` package. Installing both into one environment makes one
+overwrite the other's files, so they cannot be used together.
 
 ## Obey
 
