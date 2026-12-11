@@ -45,7 +45,8 @@ def problems(meta: Message, version: str, what: str) -> list[str]:
 
 def main(argv: list[str]) -> int:
     dist, version = Path(argv[1]), argv[2]
-    names = sorted(p.name for p in dist.iterdir())
+    # uv build writes its own .gitignore into the output directory.
+    names = sorted(p.name for p in dist.iterdir() if not p.name.startswith("."))
     expected = [f"obey_sdk-{version}-py3-none-any.whl", f"obey_sdk-{version}.tar.gz"]
     found = [] if names == sorted(expected) else [f"dist holds {names}, expected {expected}"]
     if not found:
