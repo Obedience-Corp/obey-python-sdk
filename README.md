@@ -3,11 +3,11 @@
 Run agent work through the Obey daemon from Python: one-shot prompts, streamed
 activity, and durable sessions that keep running after your process exits.
 
-> **Status: pre-release, in development.** The package is not yet published to
-> PyPI, and the API may change before 1.0. No release exists yet. Today
-> `Client` and `AsyncClient` run one-shot prompts, read capabilities and
-> daemon status, discover providers and models, and drive sessions, turns,
-> approvals, observation and session timers. See [API overview](#api-overview).
+> **Status: 0.3.0, a 0.x release.** The API may change between minor
+> releases before 1.0. `Client` and `AsyncClient` run one-shot prompts, read
+> capabilities and daemon status, discover providers and models, and drive
+> sessions, turns, approvals, observation and session timers. The SDK is tested
+> on Linux; macOS and Windows are unverified. See [API overview](#api-overview).
 
 ## What Obey is
 
@@ -67,7 +67,7 @@ With the SDK, the daemon holds that state:
   CLIs, local model runtimes and HTTP model endpoints. Credentials stay in
   Obey's own store. The SDK never reads or collects them.
 
-The redeploy, with the SDK (0.2 API). Your service stores the session reference
+The redeploy, with the SDK. Your service stores the session reference
 and an idempotency key it generated before sending:
 
 ```python
@@ -93,8 +93,6 @@ never retried for you, so save the reference as soon as you have it.
 
 ## What you can build
 
-Items 1 to 3 use the 0.2 API, which is in the repository but not yet released.
-
 1. **A job service that survives restarts.** Persist an idempotency key per
    job, `send`, and `wait`. A redeploy neither loses nor repeats accepted work.
 2. **An approval inbox.** Create sessions in `supervised` mode, list
@@ -111,10 +109,19 @@ Items 1 to 3 use the 0.2 API, which is in the repository but not yet released.
 
 ## Installation
 
-Planned, once the package is published:
 ```sh
-pip install obey-sdk  # import obey
+pip install obey-sdk
 ```
+
+or, in a uv project:
+
+```sh
+uv add obey-sdk
+```
+
+The distribution is `obey-sdk`; the import name is `obey`. An unrelated PyPI
+distribution named `obey` also installs a top-level `obey` package, so do not
+install both into one environment.
 
 Requirements:
 
@@ -165,7 +172,7 @@ asyncio.run(main())
 A one-shot run creates its own session and cleans it up when it finishes. Use
 sessions when the work must outlive your process.
 
-Answering approvals on a supervised session (0.2 API):
+Answering approvals on a supervised session:
 
 ```python
 from obey import ApprovalDecision
@@ -183,7 +190,7 @@ session.respond_approval(
 
 `Client` and `AsyncClient` have the same methods; async methods are coroutines.
 
-Available today on both clients:
+Available on both clients:
 
 | Workflow | API |
 | --- | --- |
@@ -268,12 +275,12 @@ installed Obey cannot serve fails with `unsupported_protocol` or
 
 | Obey | Support |
 | --- | --- |
-| 0.12.0 | One-shot prompts with live events, discovery, sessions, approvals and controls. Timers raise `unsupported_protocol` |
-| 0.13.0 | All of the above, plus session timers (`session_timers` v1 and v2). Verified against the stable release in the installed lane |
+| 0.12.0 | One-shot prompts with live events, discovery, sessions, approvals and controls. Timers raise `unsupported_protocol`. Verified by the Go SDK; this SDK has not been run against 0.12.0 |
+| 0.13.0 | All of the above, plus session timers (`session_timers` v1 and v2). Verified against the stable release |
 
-Platforms at first release: Linux is supported, macOS after a native lifecycle
-run, and Windows may load and run one-shot prompts but graceful shutdown is
-unsupported.
+Platforms: the SDK is tested on Linux. macOS and Windows are unverified. On
+Windows there is no graceful shutdown step: on timeout or close the CLI is
+killed after the shutdown grace.
 
 Behavior matches the [Obey Go SDK](https://github.com/Obedience-Corp/obey-go-sdk).
 The TypeScript SDK, `@obedience-corp/obey-sdk`, is in development against the
@@ -293,9 +300,11 @@ virtual environment, type checks a standalone consumer in strict mode and runs
 it against the fake `obey`.
 `test installed` installs the public Obey release with released Festival in a
 disposable container and runs the SDK against a real daemon with a loopback
-provider; see [integration evidence](docs/integration-evidence.md).
+provider; see [integration evidence](https://github.com/Obedience-Corp/obey-python-sdk/blob/main/docs/integration-evidence.md).
+[Releasing](https://github.com/Obedience-Corp/obey-python-sdk/blob/main/docs/releasing.md) describes the manual publish
+steps.
 
 ## License
 
-[Apache License 2.0](LICENSE). The license covers this SDK; the Obey daemon is
+[Apache License 2.0](https://github.com/Obedience-Corp/obey-python-sdk/blob/main/LICENSE). The license covers this SDK; the Obey daemon is
 distributed separately under its own terms.

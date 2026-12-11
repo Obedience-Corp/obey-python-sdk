@@ -18,6 +18,9 @@ uv venv --quiet --offline --python /usr/local/bin/python3 "$work/venv"
 uv pip install --quiet --offline --no-index --find-links "$work/dist" \
  --python "$work/venv/bin/python" obey-sdk
 installed=$("$work/venv/bin/python" -I -c 'import obey; print(obey.__file__)')
+expected=$(/opt/venv/bin/python -I -c 'import tomllib; print(tomllib.load(open("/workspace/pyproject.toml", "rb"))["project"]["version"])')
+version=$("$work/venv/bin/python" -I -c 'from importlib.metadata import version; print(version("obey-sdk"))')
+[ "$version" = "$expected" ] || { echo "installed obey-sdk $version, expected $expected" >&2; exit 1; }
 license=$("$work/venv/bin/python" -I -c 'from importlib.metadata import metadata; print(metadata("obey-sdk")["License-Expression"])')
 [ "$license" = Apache-2.0 ] || { echo "installed License-Expression is $license" >&2; exit 1; }
 case "$installed" in

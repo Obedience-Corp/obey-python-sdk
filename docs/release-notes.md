@@ -1,0 +1,28 @@
+# Obey Python SDK v0.3.0
+
+First release on PyPI. It follows the Obey Go SDK v0.3.0.
+
+```sh
+pip install obey-sdk==0.3.0
+```
+
+- `Client` and `AsyncClient` share one API: capabilities, daemon status,
+  provider and model discovery with preflight, and one-shot prompts through
+  `run_prompt` and `stream_prompt`.
+- `create_session`, durable `send`/`wait`, `open_turn`, transcripts,
+  `attach` and `observe`, pending approvals with `respond_approval`,
+  `turn.cancel` and `session.stop`.
+- Session timers: `timer_owner` and `timer_prompts_to_client` on sessions and
+  one-shot runs, `session.timers()`, `session.cancel_timer()` and `timer_fired`
+  events on attach.
+- One `ObeyError` type with stable codes and the identity needed for recovery.
+  Nothing is retried or approved for you.
+
+Verified against the public Obey 0.13.0 release with a loopback provider,
+including timers, approvals and cancel. Timers need an Obey that advertises the
+`session_timers` protocol (version 2 for `timer_prompts_to_client`); older
+releases return `unsupported_protocol` before creating anything. Python 3.11+,
+Apache-2.0, standard-library-only runtime. Tested on Linux; macOS and Windows
+are unverified.
+
+See [compatibility](compatibility.md) for the differences from the Go SDK.

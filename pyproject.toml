@@ -4,19 +4,30 @@ build-backend = "hatchling.build"
 
 [project]
 name = "obey-sdk"
-version = "0.0.0"
+version = "0.3.0"
 description = "Python client for the Obey daemon through the installed obey CLI"
+keywords = ["obey", "agents", "agent runtime", "daemon", "sdk"]
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 requires-python = ">=3.11"
 dependencies = []
 classifiers = [
-    "Private :: Do Not Upload",
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Operating System :: POSIX :: Linux",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.11",
+    "Topic :: Software Development :: Libraries",
     "Typing :: Typed",
 ]
+
+[project.urls]
+Homepage = "https://github.com/Obedience-Corp/obey-python-sdk"
+Source = "https://github.com/Obedience-Corp/obey-python-sdk"
+Issues = "https://github.com/Obedience-Corp/obey-python-sdk/issues"
+"Release notes" = "https://github.com/Obedience-Corp/obey-python-sdk/blob/main/docs/release-notes.md"
 
 [dependency-groups]
 dev = [
@@ -26,6 +37,8 @@ dev = [
 ]
 # The build backend, preinstalled in the test image so the consumer lane builds offline.
 build = ["hatchling==1.33.0"]
+# Metadata and README rendering checks for the release recipes; never uploads.
+release = ["twine==7.0.0"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/obey"]
