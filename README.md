@@ -164,7 +164,7 @@ lists every code.
 | Platform | Status |
 | --- | --- |
 | Linux | Tested, including against the released Obey 0.13.0 |
-| macOS | Not yet verified |
+| macOS | Tested on macOS 26.5 arm64 with Python 3.11 and 3.13, including against an installed Obey CLI 0.12.0 with a 0.13.0 development daemon ([evidence](docs/native-macos-evidence.md)) |
 | Windows | Not yet verified. On timeout or close the CLI is killed without a graceful shutdown step |
 
 [Compatibility](docs/compatibility.md)

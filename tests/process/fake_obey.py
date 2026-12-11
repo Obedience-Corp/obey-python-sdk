@@ -436,7 +436,9 @@ def scripted(args: list[str], ledger: str | None) -> int | None:
 
 
 def main() -> int:
-    if os.environ.get("OBEY_SDK_TEST_CONTAINER") != "1":
+    if os.environ.get("OBEY_SDK_TEST_CONTAINER") != "1" and not os.environ.get(
+        "OBEY_SDK_TEST_NATIVE_ROOT"
+    ):
         return 99
     args = sys.argv[1:]
     ledger = os.environ.get("SDK_LEDGER")
