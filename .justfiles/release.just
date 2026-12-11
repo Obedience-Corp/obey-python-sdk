@@ -1,3 +1,5 @@
+set working-directory := '..'
+
 # Release preparation. Nothing here uploads, tags or pushes.
 
 # Build the release artifacts from a clean tree, check them and print the upload command.
