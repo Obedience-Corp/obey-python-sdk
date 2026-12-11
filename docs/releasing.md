@@ -20,16 +20,26 @@ Releases are published by hand. There is no CI workflow.
    - runs `twine check --strict`, which also renders the README as PyPI will
    - prints the revision, the SHA-256 of each artifact and the upload command.
      It does not upload.
-4. Upload those exact files with the printed command, using a PyPI API token
-   scoped to `obey-sdk`:
+4. Tag the checked revision with an annotated tag `v<version>` and push the
+   tag. Leave `dist/` as it is: those exact files are the upload.
+5. From the same worktree, compare the printed SHA-256 values, then upload the
+   files. Read the token without echoing it, and do not write it to disk:
 
    ```sh
-   UV_PUBLISH_TOKEN=<pypi-token> uv publish dist/obey_sdk-<version>.tar.gz dist/obey_sdk-<version>-py3-none-any.whl
+   read -rs UV_PUBLISH_TOKEN && export UV_PUBLISH_TOKEN
+   uv publish dist/obey_sdk-<version>.tar.gz dist/obey_sdk-<version>-py3-none-any.whl
+   unset UV_PUBLISH_TOKEN
    ```
 
    To rehearse, upload to TestPyPI first with
    `--publish-url https://test.pypi.org/legacy/` and a TestPyPI token.
-5. Tag the released revision `v<version>` and push the tag.
+6. Create the GitHub Release for the tag, with the release notes entry.
+
+0.3.1, the first upload, followed these steps: the tag was pushed before the
+upload, and the uploaded files match the hashes `just release check` printed.
+PyPI only issues a token scoped to one project once that project exists, so
+the first upload used an account-wide token. After it, create a token scoped
+to `obey-sdk`, use that for later releases, and revoke the account-wide one.
 
 The README is also the PyPI project description. GitHub resolves its relative
 links and the relative banner path, including while the repository is private,
@@ -37,9 +47,9 @@ but PyPI does not. At build time `hatch-fancy-pypi-readme`, a build
 requirement only, rewrites every relative link to `github.com/.../blob/main/`
 and the banner to its `raw.githubusercontent.com` URL on `main`. The
 substitutions are in `pyproject.toml`, and `scripts/check_release.py` fails if
-the built description still has a relative target. On PyPI the banner and the
-links resolve only once the repository is public, and the PyPI version badge
-shows a version only after the first upload.
+the built description still has a relative target. The description on PyPI
+is fixed per release: a link or image change in the README reaches PyPI only
+with the next upload.
 
 PyPI trusted publishing can replace the token later: register this repository
 as a trusted publisher for `obey-sdk` on PyPI, and run `uv publish` from a
