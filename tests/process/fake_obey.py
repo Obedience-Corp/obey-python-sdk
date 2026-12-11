@@ -371,7 +371,8 @@ def scripted(args: list[str], ledger: str | None) -> int | None:
     The script maps a command key ("turn show") to a list of steps; the Nth
     call of that command takes step N, and the last step repeats. A step may
     hold ``fixture`` (a corpus fixture), ``records`` (objects or raw lines),
-    ``document`` (one JSON document), ``exit``, ``delay`` and ``block``.
+    ``document`` (one JSON document), ``exit``, ``delay``, ``block`` and
+    ``echo_send`` (copy the caller's idempotency key and client ref into records).
     """
     script_path = os.environ.get("SDK_SCRIPT")
     command = next((k for k in SCRIPTED if tuple(args[: len(k)]) == k), None)
@@ -406,6 +407,14 @@ def scripted(args: list[str], ledger: str | None) -> int | None:
         records = step.get("records", [])
     if "document" in step:
         records = [step["document"]]
+    if step.get("echo_send"):
+        # Answer with the caller's key and client ref, as the daemon does.
+        key = args[args.index("--idempotency-key") + 1]
+        ref = args[args.index("--client-ref") + 1] if "--client-ref" in args else ""
+        records = [
+            {**r, "idempotency_key": key, "client_ref": ref} if "idempotency_key" in r else r
+            for r in records
+        ]
     for record in records:
         emit(record)
     if step.get("block"):

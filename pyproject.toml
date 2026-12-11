@@ -44,12 +44,15 @@ release = ["twine==7.0.0"]
 packages = ["src/obey"]
 
 [tool.hatch.build.targets.sdist]
-include = ["src", "tests", "docs", "scripts", "README.md", "LICENSE", "pyproject.toml"]
+include = [
+    "/src", "/tests", "/docs", "/examples", "/scripts", "/README.md", "/LICENSE", "/pyproject.toml",
+]
+exclude = ["/docs/images"]
 
 [tool.ruff]
 line-length = 100
 target-version = "py311"
-src = ["src", "tests", "scripts"]
+src = ["src", "tests", "scripts", "examples"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF", "PL", "PT"]
@@ -58,7 +61,7 @@ ignore = ["PLR2004", "PLR0911", "PLR0912", "PLR0913", "PLR0915"]
 [tool.mypy]
 strict = true
 python_version = "3.11"
-files = ["src", "tests", "scripts"]
+files = ["src", "tests", "scripts", "examples"]
 mypy_path = ["src", "scripts", "tests/process", "tests/consumer/installed"]
 explicit_package_bases = true
 
