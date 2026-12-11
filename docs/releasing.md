@@ -42,8 +42,7 @@ the first upload used an account-wide token. After it, create a token scoped
 to `obey-sdk`, use that for later releases, and revoke the account-wide one.
 
 The README is also the PyPI project description. GitHub resolves its relative
-links and the relative banner path, including while the repository is private,
-but PyPI does not. At build time `hatch-fancy-pypi-readme`, a build
+links and the relative banner path, but PyPI does not. At build time `hatch-fancy-pypi-readme`, a build
 requirement only, rewrites every relative link to `github.com/.../blob/main/`
 and the banner to its `raw.githubusercontent.com` URL on `main`. The
 substitutions are in `pyproject.toml`, and `scripts/check_release.py` fails if
