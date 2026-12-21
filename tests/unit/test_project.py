@@ -323,3 +323,23 @@ def test_timer_durations_at_the_go_bound_decode() -> None:
     bound = ((1 << 63) - 1) // 1_000_000
     raw = {"timer_id": "1", "due_at": "2026-12-08T17:00:00Z", "length_ms": str(bound)}
     assert timer_projection(raw).length == timedelta(milliseconds=bound)
+
+
+def test_completion_names_pool_member_and_node() -> None:
+    served = project(
+        SEND,
+        activity(
+            "AGENT_COMPLETION",
+            completion={
+                "content": "ok",
+                "latency_ms": "5",
+                "pool_member": "laptop",
+                "node": "studio",
+            },
+        ),
+    )
+    assert served.completion is not None
+    assert (served.completion.pool_member, served.completion.node) == ("laptop", "studio")
+    bare = project(SEND, activity("AGENT_COMPLETION", completion={"content": "ok"}))
+    assert bare.completion is not None
+    assert (bare.completion.pool_member, bare.completion.node) == ("", "")

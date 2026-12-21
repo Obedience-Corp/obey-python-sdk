@@ -125,7 +125,13 @@ class ResultBuilder:
         elif r.type == "event":
             if event.completion is not None:
                 self._check_size(event.completion.text)
-                result = replace(result, text=event.completion.text, usage=event.completion.usage)
+                result = replace(
+                    result,
+                    text=event.completion.text,
+                    usage=event.completion.usage,
+                    pool_member=event.completion.pool_member,
+                    node=event.completion.node,
+                )
             if event.diagnostic is not None:
                 result = replace(result, diagnostics=(*result.diagnostics, event.diagnostic))
         elif r.type == "error":

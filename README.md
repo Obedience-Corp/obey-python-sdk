@@ -168,7 +168,9 @@ ones. Use the pool's name as both provider and model. `min_context` is the
 smallest context window the session needs: a pool session is placed only on
 members whose context holds it, and Obey refuses the session when no member can.
 The reads below are read-only. They need Obey 0.15.0 or later; an older Obey
-raises `unsupported_protocol` before running anything.
+raises `unsupported_protocol` before running anything. With Obey 0.15.0 or
+later, a pool turn's `Result` (and its `Completion` event) names the member and
+machine that served it in `pool_member` and `node`; both are empty when unknown.
 
 ```python
 from obey import Client, UsageRollupRequest

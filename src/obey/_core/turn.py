@@ -45,6 +45,8 @@ class TurnAttempt:
     turn_id: str
     number: int
     state: str
+    pool_member: str = ""
+    node: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -100,6 +102,8 @@ def decode_turn(data: bytes) -> TurnDocument:
                 turn_id=j.string(attempt, "turn_id"),
                 number=j.number(attempt, "attempt_number"),
                 state=j.string(attempt, "state"),
+                pool_member=j.string(attempt, "pool_member"),
+                node=j.string(attempt, "node"),
             ),
             recovery_reason=None if recovery is None else j.string(recovery, "reason"),
             error_code=j.string(t, "error_code"),

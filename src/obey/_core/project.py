@@ -159,7 +159,14 @@ def project_activity(draft: _Draft, raw: Any) -> None:
             cost_is_partial=partial,
         )
         draft.kind = EventKind.COMPLETION
-        draft.completion = Completion(content, model, stop_reason, usage)
+        draft.completion = Completion(
+            content,
+            model,
+            stop_reason,
+            usage,
+            pool_member=j.string(c, "pool_member"),
+            node=j.string(c, "node"),
+        )
     elif activity_type == "AGENT_MESSAGE_DELTA":
         d = payload_object(a.get("message_delta"))
         draft.kind = EventKind.MESSAGE_DELTA
