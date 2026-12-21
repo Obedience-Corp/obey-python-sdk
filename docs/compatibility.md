@@ -37,6 +37,8 @@ predates the field; treat `None` as not on device.
 | --- | --- |
 | 0.12.0 | One-shot prompts with live events, discovery, sessions, approvals and controls. Timers raise `unsupported_protocol`. Verified by the Go SDK. This SDK ran against Obey CLI 0.12.0 on macOS, where timers refused with `unsupported_protocol`; see [native macOS evidence](native-macos-evidence.md) |
 | 0.13.0 | All of the above, plus session timers (`session_timers` v1 and v2). Verified against the stable release |
+| 0.14.0 | Advertises `session_timers` v1 and v2. None of the pool contracts below |
+| 0.15.0 or later | Adds `session_min_context`, `pools_status`, `machines_list`, `machines_status` and `usage_rollup` (all v1): `min_context` on sessions and one-shot runs, `pools`, `machines`, `machine_status` and `usage_rollup`. Tested against a fake `obey` only; not yet run against a released Obey |
 
 ## Platforms
 

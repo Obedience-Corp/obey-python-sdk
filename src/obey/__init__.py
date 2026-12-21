@@ -8,6 +8,19 @@ session timers.
 from obey._async.client import AsyncClient
 from obey._async.session import AsyncEventStream, AsyncSession, AsyncTurn
 from obey._async.stream import AsyncRunStream
+from obey._pool_types import (
+    Machine,
+    MachineList,
+    MachineStatus,
+    MachineStatusReport,
+    PoolMember,
+    PoolStatus,
+    PoolStatusReport,
+    UsageRollup,
+    UsageRollupRequest,
+    UsageRow,
+    UsageUnavailable,
+)
 from obey._sync.client import Client
 from obey._sync.session import EventStream, Session, Turn
 from obey._sync.stream import RunStream
@@ -90,6 +103,10 @@ __all__ = [
     "EventKind",
     "EventStream",
     "Limits",
+    "Machine",
+    "MachineList",
+    "MachineStatus",
+    "MachineStatusReport",
     "MessageDelta",
     "ModelCatalog",
     "ModelInfo",
@@ -97,6 +114,9 @@ __all__ = [
     "ObeyError",
     "ObeyTimeoutError",
     "ObserveOptions",
+    "PoolMember",
+    "PoolStatus",
+    "PoolStatusReport",
     "PreflightRequest",
     "ProtocolSupport",
     "ProtocolVersion",
@@ -127,4 +147,8 @@ __all__ = [
     "TurnState",
     "TurnStatus",
     "Usage",
+    "UsageRollup",
+    "UsageRollupRequest",
+    "UsageRow",
+    "UsageUnavailable",
 ]

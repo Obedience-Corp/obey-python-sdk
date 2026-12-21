@@ -65,6 +65,7 @@ def merge_session(base: SessionOptions, override: SessionOptions) -> dict[str, A
     merged["timer_prompts_to_client"] = (
         base.timer_prompts_to_client or override.timer_prompts_to_client
     )
+    merged["min_context"] = override.min_context or base.min_context
     merged["config"] = override.config if override.config is not None else base.config
     return merged
 
@@ -103,11 +104,20 @@ def prepare_run(
             seconds_to_nanoseconds(prepared.run_timeout)
         except ValueError as exc:
             raise ObeyError("invalid_options", str(exc), operation="run") from exc
+    check_min_context(prepared.min_context, "run")
     try:
         encode_config(prepared.config)
     except ValueError as exc:
         raise ObeyError("invalid_options", str(exc), operation="run") from exc
     return prepared
+
+
+def check_min_context(value: int, operation: str) -> None:
+    """Raises ObeyError ``invalid_options`` unless ``value`` is an integer of zero or more."""
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ObeyError(
+            "invalid_options", "min_context must be a non-negative integer", operation=operation
+        )
 
 
 def _fraction(value: int, digits: int) -> str:
@@ -170,6 +180,8 @@ def run_args(options: RunOptions) -> list[str]:
             args += [flag, value]
     if options.timer_prompts_to_client:
         args.append("--timer-prompts-to-client")
+    if options.min_context > 0:
+        args += ["--min-context", str(options.min_context)]
     for file in options.files:
         args += ["--file", file]
     if options.run_timeout is not None:
@@ -237,6 +249,14 @@ def plan_run(
             "unsupported_protocol",
             operation="run",
             protocol=ProtocolVersion("obey.session.timers", 2),
+        )
+    if options.min_context > 0 and not capabilities.supports(
+        "session_min_context", "obey.session.min_context", 1
+    ):
+        raise ObeyError(
+            "unsupported_protocol",
+            operation="run",
+            protocol=ProtocolVersion("obey.session.min_context", 1),
         )
     args = run_args(options)
     fidelity = StreamFidelity.FINAL_ONLY

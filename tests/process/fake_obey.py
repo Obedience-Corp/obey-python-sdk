@@ -6,6 +6,9 @@ SDK_CORPUS       conformance fixture directory
 SDK_DOCTOR       doctor document to print; SDK_DOCTOR_EXIT its exit status (default 1)
 SDK_FEATURES     JSON object of daemon features for ``status`` (default: all live features)
 SDK_STATUS_MODE  ``garbage`` prints an invalid record
+SDK_FLEET        JSON file mapping ``pools status``, ``machines list``, ``machines status`` and
+                 ``usage rollup`` to ``{"document": ..., "exit": n}``; SDK_CATALOG_MODE ``fleet``
+                 makes ``doctor --capabilities-only`` advertise those commands
 SDK_SCRIPT       JSON file of scripted session command answers (see ``scripted``)
 SDK_CATALOG_MODE discovery behavior: ``normal``, ``legacy``, ``health-fallback``, ``block``,
                  ``malformed``, ``oversize``, ``timeout``, ``canceled``, ``version``,
@@ -70,17 +73,38 @@ def on_term(_signum: int, _frame: FrameType | None) -> None:
     os._exit(7)
 
 
+CATALOG_CAPABILITIES: dict[str, Any] = {
+    "provider_list": {"protocol": "obey.providers.list", "versions": [1]},
+    "provider_models": {"protocol": "obey.providers.models", "versions": [1]},
+    "provider_check": {"protocol": "obey.providers.check", "versions": [1]},
+}
 CATALOG_DOCTOR = {
     "schema": "obey.doctor",
     "version": 3,
     "status": "unknown",
     "checks": [],
-    "capabilities": {
-        "provider_list": {"protocol": "obey.providers.list", "versions": [1]},
-        "provider_models": {"protocol": "obey.providers.models", "versions": [1]},
-        "provider_check": {"protocol": "obey.providers.check", "versions": [1]},
-    },
+    "capabilities": CATALOG_CAPABILITIES,
 }
+
+
+FLEET_CAPABILITIES = {
+    "session_min_context": {"protocol": "obey.session.min_context", "versions": [1]},
+    "pools_status": {"protocol": "obey.pools.status", "versions": [1]},
+    "machines_list": {"protocol": "obey.machines.list", "versions": [1]},
+    "machines_status": {"protocol": "obey.machines.status", "versions": [1]},
+    "usage_rollup": {"protocol": "obey.usage.rollup", "versions": [1]},
+    "future_key": {"protocol": "obey.future.thing", "versions": [9]},
+}
+
+
+def fleet(args: list[str]) -> int:
+    path = os.environ.get("SDK_FLEET")
+    answers = json.loads(Path(path).read_text()) if path else {}
+    answer = answers.get(" ".join(args[:2]))
+    if answer is None:
+        return 64
+    emit(answer["document"])
+    return int(answer.get("exit", 0))
 
 
 def header(name: str) -> dict[str, Any]:
@@ -97,6 +121,8 @@ def capabilities_only(mode: str) -> int:
         os.write(2, b"unknown flag: --capabilities-only\n")
         return 2
     document = dict(CATALOG_DOCTOR)
+    if mode == "fleet":
+        document["capabilities"] = {**CATALOG_CAPABILITIES, **FLEET_CAPABILITIES}
     if mode == "health-fallback":
         document["status"] = "pass"
     emit(document)
@@ -460,6 +486,8 @@ def main() -> int:
         return capabilities_only(catalog_mode)
     if args[:1] == ["doctor"]:
         return doctor()
+    if args[:1] in (["pools"], ["machines"], ["usage"]):
+        return fleet(args)
     if args[:1] == ["providers"]:
         history = Path(ledger).read_text() if ledger else ""
         calls = history.count('"providers"')

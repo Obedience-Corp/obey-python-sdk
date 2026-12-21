@@ -12,6 +12,7 @@ from collections.abc import Mapping
 from types import TracebackType
 from typing import Any, TypeVar
 
+from obey._fleet_ops import FleetOps
 from obey._ops import (
     Call,
     ClientCore,
@@ -25,6 +26,13 @@ from obey._ops import (
     start_error,
 )
 from obey._outcome import Canceled, DeadlineExceeded, ProcessOutcome, RunnerClosed
+from obey._pool_types import (
+    MachineList,
+    MachineStatusReport,
+    PoolStatusReport,
+    UsageRollup,
+    UsageRollupRequest,
+)
 from obey._run_state import RunState
 from obey._session_ops import SessionOps
 from obey._sync.process import Process, Runner
@@ -90,6 +98,7 @@ class Client:
         )
         self._runner = Runner(self._core.binary, self._core.limits)
         self._sessions = SessionOps(self._core)
+        self._fleet = FleetOps(self._core)
         _OPEN.add(self)
 
     @classmethod
@@ -230,6 +239,29 @@ class Client:
     def refresh_models(self, provider: str, *, timeout: float | None = None) -> ModelCatalog:
         """Ask the daemon for a fresh model catalog snapshot."""
         return self._drive(self._core.models(provider, True, timeout))
+
+    def pools(self, name: str | None = None, *, timeout: float | None = None) -> PoolStatusReport:
+        """Pool status: slots, health and live speed per member. Empty name means all pools.
+
+        Needs Obey 0.15.0 or later. Read-only.
+        """
+        return self._drive(self._fleet.pools(name, timeout))
+
+    def machines(self, *, timeout: float | None = None) -> MachineList:
+        """The paired machines. Needs Obey 0.15.0 or later. Read-only."""
+        return self._drive(self._fleet.machines(timeout))
+
+    def machine_status(
+        self, machine_id: str | None = None, *, timeout: float | None = None
+    ) -> MachineStatusReport:
+        """What each paired machine last reported. Empty ID means all machines."""
+        return self._drive(self._fleet.machine_status(machine_id, timeout))
+
+    def usage_rollup(
+        self, request: UsageRollupRequest | None = None, *, timeout: float | None = None
+    ) -> UsageRollup:
+        """Token and cost totals grouped by model, provider, machine, member or agent."""
+        return self._drive(self._fleet.usage_rollup(request or UsageRollupRequest(), timeout))
 
     def preflight(self, request: PreflightRequest, *, timeout: float | None = None) -> Readiness:
         """Check a provider and model before running. A snapshot, not a reservation."""

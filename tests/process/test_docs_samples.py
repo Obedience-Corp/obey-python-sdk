@@ -15,6 +15,8 @@ from typing import Any
 import pytest
 from support import CORPUS, SESSION_FEATURES, Fake, session_doctor
 
+from fleet_docs import POOLS, USAGE
+
 ROOT = Path(__file__).parents[2]
 CAMP, SESSION, TURN = "c1", "s1", "t1"
 
@@ -106,7 +108,7 @@ def run_example(name: str, *args: str) -> None:
 
 
 def test_readme_has_the_expected_samples() -> None:
-    assert len(readme_samples()) == 3
+    assert len(readme_samples()) == 4
 
 
 @pytest.mark.parametrize("index", [0, 2])
@@ -243,3 +245,49 @@ def test_timers_example_receives_the_due_prompt(
     assert out[-1] == "due: deploy check ask me how the deploy went"
     create = next(c["argv"] for c in on_path.calls() if c["argv"][:2] == ["session", "create"])
     assert "--timer-prompts-to-client" in create
+
+
+def pool_env(on_path: Fake, monkeypatch: pytest.MonkeyPatch) -> None:
+    doc = json.loads(doctor())
+    doc["capabilities"]["session_min_context"] = {
+        "protocol": "obey.session.min_context",
+        "versions": [1],
+    }
+    answers = {
+        "pools status": {"document": {**POOLS, "pools": POOLS["pools"][:1]}},
+        "usage rollup": {"document": USAGE},
+    }
+    path = on_path.root / "fleet.json"
+    path.write_text(json.dumps(answers))
+    monkeypatch.setenv("SDK_DOCTOR", json.dumps(doc))
+    monkeypatch.setenv("SDK_CATALOG_MODE", "fleet")
+    monkeypatch.setenv("SDK_FLEET", str(path))
+
+
+def check_pool_output(
+    on_path: Fake, capsys: pytest.CaptureFixture[str], *, unavailable: bool
+) -> None:
+    out = capsys.readouterr().out.splitlines()
+    assert out[0] == "Done"
+    assert out[1] == "team-pool: 1 of 4 slots free"
+    assert out[2] == "laptop 3 1500"
+    assert out[3:] == (["no usage from studio not reachable"] if unavailable else [])
+    run = next(c["argv"] for c in on_path.calls() if c["argv"][0] == "run")
+    assert run[run.index("--min-context") + 1] == "32768"
+    assert run[run.index("--provider") + 1] == run[run.index("--model") + 1] == "team-pool"
+
+
+def test_readme_pools_sample_runs(
+    on_path: Fake, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    pool_env(on_path, monkeypatch)
+    exec(compile(readme_samples()[3], "README.md pools sample", "exec"), {})
+    check_pool_output(on_path, capsys, unavailable=False)
+
+
+def test_pools_example_runs(
+    on_path: Fake, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    pool_env(on_path, monkeypatch)
+    run_example("pools.py")
+    check_pool_output(on_path, capsys, unavailable=True)
