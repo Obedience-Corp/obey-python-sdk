@@ -14,7 +14,13 @@ from typing import Any
 from obey._core import _json as j
 from obey._core import session as core
 from obey._core.acceptance import decode_acceptance, receipt_identity
-from obey._core.argv import encode_config, go_blank, go_trim_space, merge_session
+from obey._core.argv import (
+    check_min_context,
+    encode_config,
+    go_blank,
+    go_trim_space,
+    merge_session,
+)
 from obey._core.decoder import Decoder
 from obey._core.envelope import CREATE, SEND, Envelope, decode_envelope
 from obey._core.errors import CoreError
@@ -255,6 +261,7 @@ class SessionOps:
             config = encode_config(opts.config)
         except ValueError as exc:
             raise failed("invalid_input", "session.create", str(exc), ref) from exc
+        check_min_context(opts.min_context, "session.create")
         try:
             yield from self.c.require_protocol("session_create", CREATE, 1, deadline)
             if opts.timer_owner:
@@ -264,6 +271,10 @@ class SessionOps:
             if opts.timer_prompts_to_client:
                 yield from self.c.require_protocol(
                     "session_timers", "obey.session.timers", 2, deadline
+                )
+            if opts.min_context > 0:
+                yield from self.c.require_protocol(
+                    "session_min_context", "obey.session.min_context", 1, deadline
                 )
         except ObeyError as exc:
             raise scoped(exc, ref) from exc.__cause__
@@ -283,6 +294,8 @@ class SessionOps:
                 args += [flag, value]
         if opts.timer_prompts_to_client:
             args.append("--timer-prompts-to-client")
+        if opts.min_context > 0:
+            args += ["--min-context", str(opts.min_context)]
         if opts.config is not None:
             args += ["--config", config]
         records = yield from self.c.machine_document(

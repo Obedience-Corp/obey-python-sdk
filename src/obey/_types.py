@@ -390,6 +390,7 @@ class SessionOptions:
     config: Mapping[str, Any] | None = None
     timer_owner: str = ""
     timer_prompts_to_client: bool = False
+    min_context: int = 0
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

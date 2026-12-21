@@ -111,6 +111,7 @@ turns to it.
 | Stop work | `turn.cancel`, `session.stop` |
 | List providers and models | `providers`, `models`, `refresh_models`, `preflight` |
 | Check the installed Obey | `capabilities`, `refresh_capabilities`, `status` |
+| Read pools, paired machines and usage | `pools`, `machines`, `machine_status`, `usage_rollup` |
 
 `Client` and `AsyncClient` have the same methods. The [guide](docs/guide.md)
 walks through each one. Closing a client ends its `obey` child processes. It
@@ -131,6 +132,7 @@ whether work ran.
 | [approvals.py](examples/approvals.py) | Approving or denying the pending tool calls of a supervised session |
 | [observe.py](examples/observe.py) | Following activity across every session in a camp |
 | [timers.py](examples/timers.py) | Receiving a due timer's prompt in your code |
+| [pools.py](examples/pools.py) | Running on a pool, reading its free slots and usage by machine |
 
 ## Errors
 
@@ -158,6 +160,37 @@ cancellation. If the installed Obey cannot do what you asked, the call fails
 with `unsupported_protocol` or `unsupported_capability` before anything is
 created. [Errors](docs/errors.md)
 lists every code.
+
+## Pools and paired machines
+
+A pool is a named group of local model runtimes, on this machine or on paired
+ones. Use the pool's name as both provider and model. `min_context` is the
+smallest context window the session needs: a pool session is placed only on
+members whose context holds it, and Obey refuses the session when no member can.
+The reads below are read-only. They need Obey 0.15.0 or later; an older Obey
+raises `unsupported_protocol` before running anything.
+
+```python
+from obey import Client, UsageRollupRequest
+
+with Client.from_path(camp="my-camp") as client:
+    result = client.run_prompt(
+        "Summarize the open work", provider="team-pool", model="team-pool", min_context=32768
+    )
+    print(result.text)
+
+    for pool in client.pools("team-pool").pools:
+        free = sum(m.available_slots for m in pool.members if m.enabled)
+        print(f"{pool.name}: {free} of {pool.total_slots} slots free")
+
+    rollup = client.usage_rollup(UsageRollupRequest(since="24h", by=("machine",)))
+    for row in rollup.rows:
+        print(row.machine, row.attempts, row.tokens_input + row.tokens_output)
+```
+
+`machines()` lists the paired machines and `machine_status()` returns what each
+last reported, with the daemon's report left uninterpreted in `report`.
+`min_context` also works on `create_session`.
 
 ## Platform support
 
