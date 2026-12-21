@@ -204,6 +204,8 @@ class WaitResult:
     output_fidelity: str = ""
     high_water_sequence: int | None = None
     observed_session_id: str = ""
+    pool_member: str = ""
+    node: str = ""
 
     def freeze(self) -> Result:
         return Result(
@@ -217,6 +219,8 @@ class WaitResult:
             high_water_sequence=self.high_water_sequence,
             requested_session_id=self.ref.session_id,
             observed_session_id=self.observed_session_id or self.ref.session_id,
+            pool_member=self.pool_member,
+            node=self.node,
         )
 
 

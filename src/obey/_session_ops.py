@@ -27,7 +27,7 @@ from obey._core.errors import CoreError
 from obey._core.project import pending_approval_projection, timer_projection
 from obey._core.read_error import decode_read_error
 from obey._core.transcript import decode_transcript_page
-from obey._core.turn import completed_attempt, decode_turn_state, wait_step
+from obey._core.turn import completed_attempt, decode_turn_state, served_by, wait_step
 from obey._errors_util import copy_error, failed, scoped, validated
 from obey._files import InvalidInput, validate_send_files
 from obey._ops import (
@@ -492,6 +492,7 @@ class SessionOps:
         """Go ``resolveWait``: True once the turn reached a final answer or error."""
         state = yield from self.state(ref, deadline)
         result.usage = state.usage
+        result.pool_member, result.node = served_by(state)
         try:
             step = wait_step(state)
         except CoreError as exc:
