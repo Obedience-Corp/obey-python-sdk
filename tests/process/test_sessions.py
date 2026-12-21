@@ -31,7 +31,7 @@ REF = SessionRef(CAMP, SESSION)
 KEYS: dict[str, Any] = {"idempotency_key": "key1", "client_ref": "job1"}
 
 
-def turn_doc(status: str, attempt: str = "") -> dict[str, Any]:
+def turn_doc(status: str, attempt: str = "", **served: str) -> dict[str, Any]:
     turn: dict[str, Any] = {
         "id": TURN,
         "session_id": SESSION,
@@ -46,6 +46,7 @@ def turn_doc(status: str, attempt: str = "") -> dict[str, Any]:
             "turn_id": TURN,
             "state": "completed",
             "attempt_number": 1,
+            **served,
         }
     return {"document": {"schema_version": "obey.turn.v1", "turn": turn, "next_actions": []}}
 
@@ -440,6 +441,26 @@ def test_duplicate_completed_turn_reads_the_result_without_attaching(fake: Fake)
     assert "session attach" not in commands(fake)
     newest = argv_of(fake, "session transcript")[0]
     assert "--newest-first" in newest
+
+
+@pytest.mark.parametrize("served", [{"pool_member": "laptop", "node": "studio"}, {}])
+def test_wait_names_the_pool_member_and_machine(fake: Fake, served: dict[str, str]) -> None:
+    fake.script(
+        turn_show=[turn_doc("running"), turn_doc("completed", "a1", **served)],
+        session_attach=[{"records": [MARKER], "block": True}],
+        session_transcript=RETAINED,
+    )
+    result = fake.session_client().open_turn(TurnRef(CAMP, SESSION, TURN)).wait()
+    assert result.pool_member == served.get("pool_member", "")
+    assert result.node == served.get("node", "")
+
+
+def test_failed_wait_names_the_machine_in_its_partial(fake: Fake) -> None:
+    fake.script(turn_show=[turn_doc("failed", "a1", pool_member="laptop", node="studio")])
+    with pytest.raises(ObeyError) as caught:
+        fake.session_client().open_turn(TurnRef(CAMP, SESSION, TURN)).wait()
+    assert caught.value.partial is not None
+    assert (caught.value.partial.pool_member, caught.value.partial.node) == ("laptop", "studio")
 
 
 def test_turn_finishing_between_state_read_and_marker(fake: Fake) -> None:

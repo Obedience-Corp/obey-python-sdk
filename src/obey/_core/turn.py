@@ -202,6 +202,12 @@ def wait_step(state: TurnState) -> WaitStep:
     raise CoreError("protocol_error", "unknown target turn status")
 
 
+def served_by(state: TurnState) -> tuple[str, str]:
+    """The pool member and machine of the turn's latest attempt, empty when unknown."""
+    attempt = decode_turn(state.raw).turn.latest_attempt
+    return ("", "") if attempt is None else (attempt.pool_member, attempt.node)
+
+
 def completed_attempt(state: TurnState) -> str:
     """The latest attempt ID of a completed turn, which its retained result must match."""
     try:

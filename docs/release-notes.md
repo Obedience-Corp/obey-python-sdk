@@ -17,7 +17,8 @@ pip install obey-sdk==0.4.0
   whose context holds it.
 - `Result` and the `Completion` event carry `pool_member` and `node`, the pool
   member and machine that served the turn. Both are empty when unknown, for
-  example from Obey 0.14.0 or a hosted provider. A one-shot run fills them only when it names a camp and the installed Obey
+  example from Obey 0.14.0 or a hosted provider. `turn.wait` fills them for any
+  turn that ran on a pool. A one-shot run fills them only when it names a camp and the installed Obey
   supports run protocol v2. Without a camp, `run_prompt` uses Obey's final-only
   run output (protocol v1), which does not carry them.
 
