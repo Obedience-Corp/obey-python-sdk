@@ -198,7 +198,7 @@ last reported, with the daemon's report left uninterpreted in `report`.
 
 | Platform | Status |
 | --- | --- |
-| Linux | Tested, including against the released Obey 0.13.0 |
+| Linux | Tested, including against the released Obey 0.15.0 |
 | macOS | Tested on macOS 26.5 arm64 with Python 3.11 and 3.13, including against Obey CLI 0.12.0 ([evidence](docs/native-macos-evidence.md)) |
 | Windows | Not yet verified. On timeout or close the CLI is killed without a graceful shutdown step |
 

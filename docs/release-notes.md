@@ -1,3 +1,38 @@
+# Obey Python SDK v0.4.0
+
+Adds pool, paired machine and usage reads, and reports which pool member and
+machine served a turn.
+
+```sh
+pip install obey-sdk==0.4.0
+```
+
+- `pools()` returns pool status: slots, health and live speed per member.
+- `machines()` lists the paired machines and `machine_status()` returns what
+  each last reported.
+- `usage_rollup()` returns token and cost totals grouped by model, provider,
+  machine, member or agent.
+- `min_context` on `create_session` and one-shot runs sets the smallest
+  context window the session needs. A pool session is placed only on members
+  whose context holds it.
+- `Result` and the `Completion` event carry `pool_member` and `node`, the pool
+  member and machine that served the turn. Both are empty when unknown, for
+  example from Obey 0.14.0 or a hosted provider.
+
+The new calls and `min_context` need Obey 0.15.0 or later. Each checks the
+capability the installed Obey advertises and raises `unsupported_protocol` on
+an older release before running anything.
+
+Verified against the public Obey 0.15.0 release with a loopback provider:
+discovery, `run_prompt`, persistent sessions, timers, approvals and cancel all
+passed, and Obey 0.15.0 advertised the pool, machine, usage and `min_context`
+protocols. That run did not call the new reads, use `min_context` or serve a
+pool turn; those are tested against a fake `obey` only. Python 3.11+,
+Apache-2.0, standard-library-only runtime.
+
+See [compatibility](compatibility.md) for which Obey releases support which
+features.
+
 # Obey Python SDK v0.3.1
 
 First release on PyPI. It follows the Obey Go SDK v0.3.1. Version 0.3.0 was

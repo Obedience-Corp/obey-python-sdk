@@ -100,6 +100,61 @@ Options:
 The SDK check stops after 150 seconds, and each install step has its own
 timeout.
 
+## Obey 0.15.0, 2026-12-21
+
+Run with `OBEY_EXPECT_VERSION=0.15.0 OBEY_REQUIRE_PERSISTENT=1 just test
+installed`. The SDK candidate was `9c85e0c86d6a69d911b2f8faaa789e645757f4fb`
+with the version set to 0.4.0 and not yet committed, so the tree was dirty.
+It passed on Linux arm64 (Docker on an Apple silicon host). The wheel was
+`obey_sdk-0.4.0-py3-none-any.whl`, SHA-256
+`5f443f6919bebca915b1e3bdf2a14adf623bd4653ca18d2cf98ad51ede7f0aea`, run on
+Python 3.11.18 with uv 0.7.13. The consumer environment held only
+`obey-sdk==0.4.0`, and all four self-tests passed.
+
+| Component | Version | Provenance |
+| --- | --- | --- |
+| Festival | 0.3.46 | bootstrap: latest |
+| camp | v0.23.0 | commit `5c081720d73c` |
+| Obey | 0.15.0 (stable) | commit `a4c2a762` |
+
+- Obey was installed from verified `official-obey`, marketplace commit
+  `2d36e623135f329a9501b03f0a0cfa198819bbdc`.
+- Executable SHA-256:
+  `2eec2eaeb9d054c83d69045e1401060da3bb8943450a190bd442bae5c72bfd3a`.
+
+Results:
+
+- **Capabilities and status.** The doctor document advertised 19 protocols:
+  the 14 that 0.13.0 advertised plus `session_min_context`, `pools_status`,
+  `machines_list`, `machines_status` and `usage_rollup`, each at version 1.
+  Status reported 17 daemon features and version `0.15.0`.
+- **Discovery.** It passed every assertion above. `AsyncClient` matched
+  `Client`.
+- **`run_prompt`.** Protocol v2 returned the exact answer from one provider
+  request, with cleanup `stopped`.
+- **Persistent sessions.** Create, send, wait, same-key deduplication, state
+  and stop passed. The transcript returned 6 entries; attach replayed 7 events
+  up to its marker; observe returned 2 events and ended cleanly.
+- **Session timers.** The model's timer was listed by both clients and
+  cancelled, and a second cancel returned `not_found`. The 2 second prompt
+  timer fired 2.1 seconds after its turn was sent and started no turn.
+- **Approve.** The scripted `camp_command` call waited for approval under call
+  ID `call_fixture_3`, then ran once after approval.
+- **Cancel.** The held turn was cancelled; `wait` failed with `canceled` and the
+  state read `TURN_CANCELLED`.
+- **Daemon stopped.** Discovery returned `daemon_unavailable`, with no
+  auto-start and no provider request. The fixture served 9 chat requests in
+  total.
+
+Not exercised by this run:
+
+- **The 0.4.0 additions.** The check does not call `pools()`, `machines()`,
+  `machine_status()` or `usage_rollup()`, does not pass `min_context`, and
+  serves no pool turn, so `pool_member` and `node` were not read from a real
+  daemon. They are tested against a fake `obey` (`just test process`).
+- The refusal paths, live events, timers run by the daemon and denied
+  approvals, as in the 0.13.0 run below.
+
 ## Obey 0.13.0, 2026-12-09
 
 SDK candidate `e5e20f44c172f594c9f489f15763a3d350a5e8b1` (clean tree) passed on

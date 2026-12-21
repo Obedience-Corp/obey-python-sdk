@@ -1,6 +1,6 @@
 # Compatibility
 
-This page records what `obey-sdk` 0.3.1 supports and where it differs from the Go SDK.
+This page records what `obey-sdk` 0.4.0 supports and where it differs from the Go SDK.
 
 ## Python
 
@@ -16,7 +16,7 @@ overwrite the other's files, so they cannot be used together.
 `Client` and `AsyncClient` implement discovery, status, one-shot prompts,
 sessions, turns, approvals, observation and session timers. Every operation is
 tested against a fake `obey` executable (`just test process`). `just test
-installed` drives the released Obey 0.13.0 through the built wheel; see
+installed` drives the released Obey 0.15.0 through the built wheel; see
 [integration evidence](integration-evidence.md) for what that run covers. The
 target is the Go SDK behavior at `obey-go-sdk` `origin/main`. Support is
 decided from the capabilities the installed CLI and daemon advertise, never
@@ -36,9 +36,9 @@ predates the field; treat `None` as not on device.
 | Obey | Support |
 | --- | --- |
 | 0.12.0 | One-shot prompts with live events, discovery, sessions, approvals and controls. Timers raise `unsupported_protocol`. Verified by the Go SDK. This SDK ran against Obey CLI 0.12.0 on macOS, where timers refused with `unsupported_protocol`; see [native macOS evidence](native-macos-evidence.md) |
-| 0.13.0 | All of the above, plus session timers (`session_timers` v1 and v2). Verified against the stable release |
-| 0.14.0 | Advertises `session_timers` v1 and v2. None of the pool contracts below |
-| 0.15.0 or later | Adds `session_min_context`, `pools_status`, `machines_list`, `machines_status` and `usage_rollup` (all v1): `min_context` on sessions and one-shot runs, `pools`, `machines`, `machine_status` and `usage_rollup`. Tested against a fake `obey` only; not yet run against a released Obey |
+| 0.13.0 | All of the above, plus session timers (`session_timers` v1 and v2). Verified against the stable release. `pool_member` and `node` are empty |
+| 0.14.0 | Advertises `session_timers` v1 and v2. None of the pool contracts below. `pool_member` and `node` are empty |
+| 0.15.0 or later | Adds `session_min_context`, `pools_status`, `machines_list`, `machines_status` and `usage_rollup` (all v1): `min_context` on sessions and one-shot runs, `pools`, `machines`, `machine_status` and `usage_rollup`. `Result` and `Completion` name the serving pool member and machine in `pool_member` and `node`. The stable 0.15.0 release passed `just test installed` and advertised these protocols; the new calls themselves are tested against a fake `obey` only |
 
 ## Platforms
 
