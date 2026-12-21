@@ -126,6 +126,8 @@ class Result:
     high_water_sequence: int | None = None
     requested_session_id: str = ""
     observed_session_id: str = ""
+    pool_member: str = ""
+    node: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -161,6 +163,8 @@ class Completion:
     model: str = ""
     stop_reason: str = ""
     usage: Usage = Usage()
+    pool_member: str = ""
+    node: str = ""
 
 
 @dataclass(frozen=True, slots=True)

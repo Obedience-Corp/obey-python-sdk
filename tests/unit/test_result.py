@@ -316,3 +316,22 @@ def test_latency_at_the_go_bound_decodes() -> None:
     result, err = built(records).finish(Outcome(exit_code=0))
     assert err is None
     assert result.usage.latency.total_seconds() * 1000 == pytest.approx(bound)
+
+
+def v2_with_completion(**extra: str) -> list[bytes]:
+    f = json.loads((CORPUS / "fixtures" / "v2_completed.json").read_bytes())
+    out = []
+    for r in f["records"]:
+        event = r.get("payload", {}).get("event")
+        if event is not None and event.get("type") == "AGENT_COMPLETION":
+            event["completion"].update(extra)
+        out.append(json.dumps(r).encode())
+    return out
+
+
+def test_result_names_pool_member_and_node() -> None:
+    b = built(v2_with_completion(pool_member="laptop", node="studio"), version=2)
+    assert (b.result.pool_member, b.result.node) == ("laptop", "studio")
+    assert b.event is not None
+    plain = built(v2_with_completion(), version=2)
+    assert (plain.result.pool_member, plain.result.node) == ("", "")
