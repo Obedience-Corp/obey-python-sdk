@@ -171,6 +171,9 @@ The reads below are read-only. They need Obey 0.15.0 or later; an older Obey
 raises `unsupported_protocol` before running anything. With Obey 0.15.0 or
 later, a pool turn's `Result` (and its `Completion` event) names the member and
 machine that served it in `pool_member` and `node`; both are empty when unknown.
+A one-shot run fills them only when it names a camp and the installed Obey
+supports run protocol v2. Without a camp, `run_prompt` uses Obey's final-only
+run output (protocol v1), which does not carry them.
 
 ```python
 from obey import Client, UsageRollupRequest

@@ -17,18 +17,24 @@ pip install obey-sdk==0.4.0
   whose context holds it.
 - `Result` and the `Completion` event carry `pool_member` and `node`, the pool
   member and machine that served the turn. Both are empty when unknown, for
-  example from Obey 0.14.0 or a hosted provider.
+  example from Obey 0.14.0 or a hosted provider. A one-shot run fills them only when it names a camp and the installed Obey
+  supports run protocol v2. Without a camp, `run_prompt` uses Obey's final-only
+  run output (protocol v1), which does not carry them.
 
 The new calls and `min_context` need Obey 0.15.0 or later. Each checks the
 capability the installed Obey advertises and raises `unsupported_protocol` on
 an older release before running anything.
 
-Verified against the public Obey 0.15.0 release with a loopback provider:
-discovery, `run_prompt`, persistent sessions, timers, approvals and cancel all
-passed, and Obey 0.15.0 advertised the pool, machine, usage and `min_context`
-protocols. That run did not call the new reads, use `min_context` or serve a
-pool turn; those are tested against a fake `obey` only. Python 3.11+,
-Apache-2.0, standard-library-only runtime.
+Verified against the public Obey 0.15.0 release in two runs. On Linux, with a
+loopback provider, discovery, `run_prompt`, persistent sessions, timers,
+approvals and cancel all passed, and Obey 0.15.0 advertised the pool, machine,
+usage and `min_context` protocols. On macOS arm64, with a one-member local
+pool, `pools()` reported the member up with its slots and context, `machines()`
+returned an empty list, a pool `run_prompt` with a camp and `min_context`
+completed with `pool_member` and `node` set, a `min_context` larger than any
+member's context was refused before a session was created, and `usage_rollup()`
+returned a row for the machine. `machine_status()` and paired machines were not
+run live. Python 3.11+, Apache-2.0, standard-library-only runtime.
 
 See [compatibility](compatibility.md) for which Obey releases support which
 features.

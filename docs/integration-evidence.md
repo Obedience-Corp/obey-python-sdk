@@ -150,10 +150,34 @@ Not exercised by this run:
 
 - **The 0.4.0 additions.** The check does not call `pools()`, `machines()`,
   `machine_status()` or `usage_rollup()`, does not pass `min_context`, and
-  serves no pool turn, so `pool_member` and `node` were not read from a real
-  daemon. They are tested against a fake `obey` (`just test process`).
+  serves no pool turn. The macOS run below covers most of them.
 - The refusal paths, live events, timers run by the daemon and denied
   approvals, as in the 0.13.0 run below.
+
+## Obey 0.15.0 pool calls on macOS, 2026-12-21
+
+A manual run, not a `just` lane. The published Obey 0.15.0 macOS arm64
+executable, byte-identical to the public release archive, ran an isolated
+daemon with its own home, socket and data directory. Its only pool,
+`smokepool`, had one Ollama member, `local`, with a 32768 token context and 2
+slots. A script ran this branch's SDK with `uv run --project` and
+`Client.from_path(camp=...)`.
+
+Results:
+
+- `pools("smokepool")` reported member `local` up, with 2 slots and a 32768
+  token context.
+- `machines()` succeeded and returned no machines; none were paired.
+- `run_prompt` with provider and model `smokepool` and `min_context=8192`
+  completed, with `pool_member` `local` and `node` `local`.
+- `run_prompt` with `min_context=2000000` raised `ObeyError` with code
+  `indeterminate_creation`; Obey reported that no pool member can serve the
+  session.
+- `usage_rollup(UsageRollupRequest(since="24h", by=("machine",)))` returned a
+  row for machine `local`.
+
+Not exercised: `machine_status()`, entries for paired machines, a pool member
+on another machine, and Windows.
 
 ## Obey 0.13.0, 2026-12-09
 
