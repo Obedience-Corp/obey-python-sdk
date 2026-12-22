@@ -1,6 +1,6 @@
 # Compatibility
 
-This page records what `obey-sdk` 0.4.0 supports and where it differs from the Go SDK.
+This page records what `obey-sdk` 0.4.1 supports and where it differs from the Go SDK.
 
 ## Python
 
@@ -38,7 +38,7 @@ predates the field; treat `None` as not on device.
 | 0.12.0 | One-shot prompts with live events, discovery, sessions, approvals and controls. Timers raise `unsupported_protocol`. Verified by the Go SDK. This SDK ran against Obey CLI 0.12.0 on macOS, where timers refused with `unsupported_protocol`; see [native macOS evidence](native-macos-evidence.md) |
 | 0.13.0 | All of the above, plus session timers (`session_timers` v1 and v2). Verified against the stable release. `pool_member` and `node` are empty |
 | 0.14.0 | Advertises `session_timers` v1 and v2. None of the pool contracts below. `pool_member` and `node` are empty |
-| 0.15.0 or later | Adds `session_min_context`, `pools_status`, `machines_list`, `machines_status` and `usage_rollup` (all v1): `min_context` on sessions and one-shot runs, `pools`, `machines`, `machine_status` and `usage_rollup`. `Result` and `Completion` name the serving pool member and machine in `pool_member` and `node`. `turn.wait` fills them for any turn that ran on a pool. A one-shot run fills `pool_member` and `node` only when it names a camp and run protocol v2 is available; without a camp it uses Obey's final-only run output (protocol v1), which does not carry them. The stable 0.15.0 release passed `just test installed` and advertised these protocols. Against 0.15.0 on macOS arm64, `pools`, `machines` (with no paired machine), `usage_rollup`, `min_context` and a pool run reporting `pool_member` and `node` ran live; `machine_status` and paired machines are tested against a fake `obey` only |
+| 0.15.0 or later | Adds `session_min_context`, `pools_status`, `machines_list`, `machines_status` and `usage_rollup` (all v1): `min_context` on sessions and one-shot runs, `pools`, `machines`, `machine_status` and `usage_rollup`. `Result` and `Completion` name the serving pool member and machine in `pool_member` and `node`. `turn.wait` fills them for any turn that ran on a pool. A one-shot run that names a camp fills `pool_member` and `node` when run protocol v2 is available; without a camp it uses Obey's final-only run output (protocol v1), which carries them from Obey 0.15.2 on. The stable 0.15.0 release passed `just test installed` and advertised these protocols. Against 0.15.0 on macOS arm64, `pools`, `machines` (with no paired machine), `usage_rollup`, `min_context` and a pool run reporting `pool_member` and `node` ran live; `machine_status` and paired machines are tested against a fake `obey` only |
 
 ## Platforms
 

@@ -121,6 +121,8 @@ class ResultBuilder:
                     if r.latency_ms is None
                     else milliseconds(r.latency_ms, "usage latency"),
                 ),
+                pool_member=r.pool_member,
+                node=r.node,
             )
         elif r.type == "event":
             if event.completion is not None:

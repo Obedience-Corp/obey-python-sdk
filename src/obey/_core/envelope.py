@@ -36,6 +36,8 @@ class Envelope:
     output_tokens: int | None = None
     cached_tokens: int | None = None
     latency_ms: int | None = None
+    pool_member: str = ""
+    node: str = ""
     code: str = ""
     message: str = ""
     severity: str = ""
@@ -77,6 +79,8 @@ def parse_envelope(data: bytes) -> Envelope:
         output_tokens=j.opt_number(o, "output_tokens"),
         cached_tokens=j.opt_number(o, "cached_tokens"),
         latency_ms=j.opt_number(o, "latency_ms"),
+        pool_member=j.string(o, "pool_member"),
+        node=j.string(o, "node"),
         code=j.string(o, "code"),
         message=j.string(o, "message"),
         severity=j.string(o, "severity"),
