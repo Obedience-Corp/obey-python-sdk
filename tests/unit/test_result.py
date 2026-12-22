@@ -335,3 +335,23 @@ def test_result_names_pool_member_and_node() -> None:
     assert b.event is not None
     plain = built(v2_with_completion(), version=2)
     assert (plain.result.pool_member, plain.result.node) == ("", "")
+
+
+@pytest.mark.parametrize(
+    ("fields", "expected"),
+    [
+        ({"pool_member": "laptop", "node": "studio"}, ("laptop", "studio")),
+        ({"node": "local"}, ("", "local")),
+        ({}, ("", "")),
+    ],
+)
+def test_run_v1_usage_names_pool_member_and_node(
+    fields: dict[str, str], expected: tuple[str, str]
+) -> None:
+    records = [json.loads(r) for r in v1_success()]
+    for r in records:
+        if r["type"] == "usage":
+            r.update(fields)
+    result, err = built([json.dumps(r).encode() for r in records]).finish(Outcome(exit_code=0))
+    assert err is None
+    assert (result.pool_member, result.node) == expected

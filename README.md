@@ -172,9 +172,7 @@ raises `unsupported_protocol` before running anything. With Obey 0.15.0 or
 later, a pool turn's `Result` (and its `Completion` event) names the member and
 machine that served it in `pool_member` and `node`; both are empty when unknown.
 `turn.wait` fills them for any turn that ran on a pool.
-A one-shot run fills them only when it names a camp and the installed Obey
-supports run protocol v2. Without a camp, `run_prompt` uses Obey's final-only
-run output (protocol v1), which does not carry them.
+A one-shot run that names no camp fills them with Obey 0.15.2 or later.
 
 ```python
 from obey import Client, UsageRollupRequest

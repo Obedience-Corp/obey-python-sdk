@@ -1,3 +1,18 @@
+# Obey Python SDK v0.4.1
+
+```sh
+pip install obey-sdk==0.4.1
+```
+
+- One-shot runs that name no camp now fill `pool_member` and `node` on `Result`.
+  This needs Obey 0.15.2 or later; with an older Obey both stay empty, as before.
+
+No API changes.
+
+Verified live on macOS arm64 against Obey 0.15.2 with an isolated daemon: without a
+camp, a run on a one-member local pool reported the member and machine, and a plain
+Ollama run reported only the machine. Paired machines were not run live.
+
 # Obey Python SDK v0.4.0
 
 Adds pool, paired machine and usage reads, and reports which pool member and
